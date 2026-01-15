@@ -6,6 +6,7 @@ class Settings(BaseSettings):
 
     database_url: str
     environment: str = "development"
+    anthropic_api_key: str = ""  # Phase 3
 
 @lru_cache()
 def get_settings() -> Settings:

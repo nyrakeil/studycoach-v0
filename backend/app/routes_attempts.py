@@ -61,3 +61,6 @@ def list_attempts(user_id: str, limit: int = 10, db: Session = Depends(get_db)):
         .all()
     )
     return rows
+
+
+
