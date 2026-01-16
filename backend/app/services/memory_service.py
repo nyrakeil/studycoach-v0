@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from app.models import MemoryUnit
 
+
 def get_recent_memories(db: Session, user_id: uuid.UUID, limit: int = 10) -> List[Dict[str, Any]]:
     rows = (
         db.query(MemoryUnit)
@@ -23,9 +24,10 @@ def get_recent_memories(db: Session, user_id: uuid.UUID, limit: int = 10) -> Lis
             "summary": r.summary,
             "frequency": r.frequency,
             "last_seen": r.last_seen.isoformat() if r.last_seen else None,
-            "metadata": r.metadata_json or {}
+            "metadata": r.metadata_json or {},
         })
     return out
+
 
 def upsert_memory_unit(
     db: Session,
@@ -43,7 +45,7 @@ def upsert_memory_unit(
     now = datetime.utcnow()
 
     if existing:
-        existing.frequency = (existing.frequency or 1) + 1
+        existing.frequency = (existing.frequency or 0) + 1
         existing.summary = summary
         existing.last_seen = now
         existing.metadata_json = metadata or {}
