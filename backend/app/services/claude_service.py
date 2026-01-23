@@ -3,12 +3,13 @@ from typing import Any, Dict, Optional, List
 
 from app.config import get_settings
 
+
 def _safe_json_loads(text: str) -> Dict[str, Any]:
     """
     Claude sometimes wraps JSON in extra text.
     This extracts the first {...} block and parses it.
     """
-    text = text.strip()
+    text = (text or "").strip()
 
     # If it's already clean JSON
     if text.startswith("{") and text.endswith("}"):
@@ -18,9 +19,10 @@ def _safe_json_loads(text: str) -> Dict[str, Any]:
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end != -1 and end > start:
-        return json.loads(text[start:end+1])
+        return json.loads(text[start:end + 1])
 
-    raise ValueError("Claude did not return valid JSON.")
+    raise ValueError(f"Claude did not return valid JSON. Raw: {text[:300]}")
+
 
 def diagnose_with_claude(
     question_text: str,
@@ -44,8 +46,8 @@ def diagnose_with_claude(
             "memory_unit": {
                 "pattern_key": "setup_missing_anthropic_key",
                 "summary": "Anthropic key missing; diagnosis fallback used.",
-                "metadata": {"fallback": True}
-            }
+                "metadata": {"fallback": True},
+            },
         }
 
     # Lazy import so app still runs even if package issues until used
@@ -63,7 +65,7 @@ def diagnose_with_claude(
         [f"- {m.get('pattern_key')}: {m.get('summary')}" for m in memory_context]
     ) or "None"
 
-    user = {
+    user_payload = {
         "question_text": question_text,
         "user_answer": user_answer,
         "correct_answer": correct_answer,
@@ -76,9 +78,9 @@ def diagnose_with_claude(
             "memory_unit": {
                 "pattern_key": "string",
                 "summary": "string",
-                "metadata": "object"
-            }
-        }
+                "metadata": "object",
+            },
+        },
     }
 
     prompt = (
@@ -89,9 +91,10 @@ def diagnose_with_claude(
         "3) memory_unit.pattern_key should be stable + reusable for future pattern matching.\n"
         "4) Keep corrected_reasoning short but complete.\n"
         "5) one_example should be a similar mini problem with correct solution.\n\n"
-        f"INPUT:\n{json.dumps(user, ensure_ascii=False)}"
+        f"INPUT:\n{json.dumps(user_payload, ensure_ascii=False)}"
     )
 
+    # ✅ IMPORTANT: correct argument name is `system` (NOT systemC)
     msg = client.messages.create(
         model="claude-sonnet-4-20250514",
         max_tokens=700,
