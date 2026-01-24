@@ -1,3 +1,5 @@
+# backend/app/routes_orchestrate.py
+
 import uuid
 from typing import Optional, Any, Dict, List
 
@@ -21,19 +23,15 @@ class OrchestrateDiagnoseIn(BaseModel):
 
     language_pref: Optional[str] = Field(default="english")
     lite_mode: bool = Field(default=False)
+
+    # ✅ Phase C (exam context light)
+    exam_context: Optional[str] = Field(
+        default="none",
+        description="one of: none, general, jee, neet, bitsat, keam",
+    )
+
     include_drill: bool = Field(default=True)
 
-
-class DrillBlock(BaseModel):
-    question: str
-    expected_answer: str
-    rubric: str
-
-
-class DrillOut(BaseModel):
-    pattern_key: str
-    drill: Dict[str, DrillBlock]
-    tips: List[str]
 
 class AuditStep(BaseModel):
     step: str
@@ -41,6 +39,7 @@ class AuditStep(BaseModel):
     path: Optional[str] = None
     pattern_key: Optional[str] = None
     frequency: Optional[int] = None
+
 
 class OrchestrateDiagnoseOut(BaseModel):
     path: str
@@ -61,8 +60,12 @@ class OrchestrateDiagnoseOut(BaseModel):
     memory_unit_id: str
 
     drill: Optional[Dict[str, Any]] = None
+    audit: List[AuditStep] = []
 
-    audit: List[AuditStep] = []  # ✅ NEW
+    # ✅ Phase C response
+    lite_mode: bool = False
+    exam_context: str = "none"
+    exam_trap: Optional[str] = None
 
 
 @router.post("/diagnose", response_model=OrchestrateDiagnoseOut)
@@ -82,6 +85,7 @@ def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Dep
             language_pref=payload.language_pref,
             lite_mode=payload.lite_mode,
             include_drill=payload.include_drill,
+            exam_context=payload.exam_context,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -105,7 +109,10 @@ def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Dep
         attempt_id=result["attempt_id"],
         memory_unit_id=result["memory_unit_id"],
         drill=result.get("drill"),
-        audit=result.get("audit") or [],  # ✅ NEW
+        audit=result.get("audit") or [],
+        lite_mode=bool(result.get("lite_mode", False)),
+        exam_context=str(result.get("exam_context") or "none"),
+        exam_trap=result.get("exam_trap"),
     )
 
 
@@ -116,6 +123,9 @@ class OrchestrateDrillIn(BaseModel):
 
     language_pref: Optional[str] = Field(default="english")
     lite_mode: bool = Field(default=False)
+
+    # ✅ Phase C
+    exam_context: Optional[str] = Field(default="none")
 
 
 @router.post("/drill", response_model=Dict[str, Any])
@@ -139,5 +149,6 @@ def orchestrate_drill(payload: OrchestrateDrillIn, db: Session = Depends(get_db)
         pattern_summary=mu.summary or "",
         language_pref=payload.language_pref,
         lite_mode=payload.lite_mode,
+        exam_context=payload.exam_context,
     )
     return drill

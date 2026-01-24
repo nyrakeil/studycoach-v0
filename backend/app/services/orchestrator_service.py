@@ -11,6 +11,7 @@ from app.services.memory_service import get_recent_memories, upsert_memory_unit
 from app.services.patterns import derive_pattern_key
 from app.services.claude_json import call_claude_json
 from app.services.drill_service import build_drill_from_pattern
+from app.services.exam_context import normalize_exam_context, exam_style_instructions, exam_trap_hint
 
 
 def _now_ms() -> float:
@@ -29,7 +30,10 @@ def diagnosis_agent(
     memories_text: str,
     language_pref: Optional[str],
     lite_mode: bool,
+    exam_context: str,
 ) -> Dict[str, Any]:
+    exam_style = exam_style_instructions(exam_context)
+
     system = (
         "You are Study Coach Diagnosis Agent.\n"
         "You MUST output ONLY valid JSON. No markdown. No commentary.\n"
@@ -47,24 +51,36 @@ def diagnosis_agent(
         },
     }
 
-    style_rules = "Very short." if lite_mode else "Concise but complete."
+    if lite_mode:
+        style_rules = (
+            "SILENT_LITE: ultra concise. "
+            "corrected_reasoning <= 2 short paragraphs. "
+            "root_cause <= 2 lines. "
+            "one_example <= 1 line."
+        )
+        max_tokens = 520
+    else:
+        style_rules = "Concise but complete."
+        max_tokens = 750
 
     prompt = (
         f"Return ONLY JSON matching this schema:\n{required_schema}\n\n"
         f"STYLE: {style_rules}\n"
-        f"LANGUAGE_PREFERENCE: {language_pref or 'english'}\n\n"
+        f"LANGUAGE_PREFERENCE: {language_pref or 'english'}\n"
+        f"EXAM_CONTEXT: {exam_context}\n"
+        f"{exam_style}\n\n"
         f"RECENT_MEMORY:\n{memories_text or 'None'}\n\n"
         f"QUESTION:\n{question_text}\n\n"
         f"USER_ANSWER:\n{user_answer}\n\n"
         f"CORRECT_ANSWER:\n{correct_answer or 'NOT PROVIDED'}\n\n"
         "Rules:\n"
-        "1) If CORRECT_ANSWER is missing, infer the likely correct approach and clearly mention uncertainty.\n"
+        "1) If CORRECT_ANSWER is missing, infer likely correct approach and clearly mention uncertainty.\n"
         "2) mistake_type must be a short label (e.g., concept_gap, algebra_error, misread_question).\n"
-        "3) memory_unit.summary should be a short reusable summary of the mistake pattern.\n"
-        "4) memory_unit.metadata can include small structured hints (e.g., topic='algebra').\n"
+        "3) memory_unit.summary must be a reusable short summary.\n"
+        "4) memory_unit.metadata should be tiny + structured (topic, level, etc.).\n"
     )
 
-    return call_claude_json(system=system, prompt=prompt, max_tokens=700, temperature=0.2)
+    return call_claude_json(system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.2)
 
 
 def tutor_agent(
@@ -74,11 +90,14 @@ def tutor_agent(
     mistake_type: str,
     language_pref: Optional[str],
     lite_mode: bool,
+    exam_context: str,
 ) -> Dict[str, Any]:
+    exam_style = exam_style_instructions(exam_context)
+
     system = (
         "You are Study Coach Tutor Agent.\n"
         "You MUST output ONLY valid JSON. No markdown. No commentary.\n"
-        "Goal: give a minimal fix and a 2-step checklist to avoid repeating the mistake.\n"
+        "Goal: give a minimal fix and a 2–4 bullet checklist to avoid repeating the mistake.\n"
     )
 
     required_schema = {
@@ -86,26 +105,39 @@ def tutor_agent(
         "checklist": ["string"],
     }
 
-    style_rules = "Ultra short." if lite_mode else "Short and practical."
+    if lite_mode:
+        style_rules = "SILENT_LITE: minimal_fix <= 2 lines. checklist max 2 bullets."
+        max_tokens = 260
+    else:
+        style_rules = "Short and practical."
+        max_tokens = 450
 
     prompt = (
         f"Return ONLY JSON matching this schema:\n{required_schema}\n\n"
         f"STYLE: {style_rules}\n"
-        f"LANGUAGE_PREFERENCE: {language_pref or 'english'}\n\n"
+        f"LANGUAGE_PREFERENCE: {language_pref or 'english'}\n"
+        f"EXAM_CONTEXT: {exam_context}\n"
+        f"{exam_style}\n\n"
         f"QUESTION:\n{question_text}\n\n"
         f"MISTAKE_TYPE:\n{mistake_type}\n\n"
         f"CORRECTED_REASONING:\n{corrected_reasoning}\n\n"
         "Make the minimal fix feel like a quick coaching message.\n"
-        "Checklist should be 2–4 bullets max.\n"
+        "Checklist should be actionable.\n"
     )
 
-    data = call_claude_json(system=system, prompt=prompt, max_tokens=450, temperature=0.2)
+    data = call_claude_json(system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.2)
 
     if not isinstance(data, dict) or "minimal_fix" not in data:
         return {
-            "minimal_fix": "Focus on the key rule, then redo the steps once cleanly.",
-            "checklist": ["Restate the equation/rule.", "Apply the correct operation carefully."],
+            "minimal_fix": "Apply the correct rule once, cleanly.",
+            "checklist": ["Identify the operation.", "Apply the inverse correctly."],
         }
+
+    # enforce silent-lite checklist length
+    if lite_mode:
+        cl = data.get("checklist") or []
+        if isinstance(cl, list) and len(cl) > 2:
+            data["checklist"] = cl[:2]
 
     return data
 
@@ -120,10 +152,12 @@ def orchestrate_diagnose(
     language_pref: Optional[str],
     lite_mode: bool,
     include_drill: bool,
+    exam_context: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Attempt, Any]:
-
     audit: List[Dict[str, Any]] = []
     t0 = _now_ms()
+
+    ctx = normalize_exam_context(exam_context)
 
     # 1) Memory retrieval
     s = _now_ms()
@@ -145,6 +179,7 @@ def orchestrate_diagnose(
         memories_text=memories_text,
         language_pref=language_pref,
         lite_mode=lite_mode,
+        exam_context=ctx,
     )
     audit.append({"step": "diagnosis_agent", "ms": round(_now_ms() - s, 2)})
 
@@ -170,6 +205,7 @@ def orchestrate_diagnose(
         mistake_type=mistake_type,
         language_pref=language_pref,
         lite_mode=lite_mode,
+        exam_context=ctx,
     )
     audit.append({"step": "tutor_agent", "ms": round(_now_ms() - s, 2)})
 
@@ -202,7 +238,8 @@ def orchestrate_diagnose(
         summary=summary,
         metadata=metadata,
     )
-    audit.append({"step": "db_upsert_memory", "ms": round(_now_ms() - s, 2), "frequency": int(memory_row.frequency or 1)})
+    freq = int(memory_row.frequency or 1)
+    audit.append({"step": "db_upsert_memory", "ms": round(_now_ms() - s, 2), "frequency": freq})
 
     # 8) Optional drill agent
     drill = None
@@ -213,10 +250,18 @@ def orchestrate_diagnose(
             pattern_summary=summary or root_cause,
             language_pref=language_pref,
             lite_mode=lite_mode,
+            exam_context=ctx,
         )
         audit.append({"step": "drill_agent", "ms": round(_now_ms() - s, 2)})
 
     audit.append({"step": "total", "ms": round(_now_ms() - t0, 2)})
+
+    exam_trap = exam_trap_hint(
+        exam_context=ctx,
+        pattern_key=pattern_key,
+        mistake_type=mistake_type,
+        root_cause=root_cause,
+    )
 
     return (
         {
@@ -228,11 +273,15 @@ def orchestrate_diagnose(
             "minimal_fix": str(tutor.get("minimal_fix", "")),
             "checklist": tutor.get("checklist", []),
             "pattern_key": pattern_key,
-            "pattern_frequency": int(memory_row.frequency or 1),
+            "pattern_frequency": freq,
             "memory_unit_id": str(memory_row.id),
             "attempt_id": str(attempt.id),
             "drill": drill,
-            "audit": audit,  # ✅ NEW
+            "audit": audit,
+            # Phase C additions:
+            "lite_mode": bool(lite_mode),
+            "exam_context": ctx,
+            "exam_trap": exam_trap,
         },
         attempt,
         memory_row,

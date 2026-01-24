@@ -1,3 +1,5 @@
+# backend/app/services/drill_service.py
+
 import uuid
 from typing import Any, Dict, Optional
 
@@ -5,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models import MemoryUnit
 from app.services.claude_json import call_claude_json
+from app.services.exam_context import normalize_exam_context, exam_style_instructions
 
 
 def build_drill_from_pattern(
@@ -13,7 +16,11 @@ def build_drill_from_pattern(
     pattern_summary: str,
     language_pref: Optional[str] = None,
     lite_mode: bool = False,
+    exam_context: Optional[str] = None,
 ) -> Dict[str, Any]:
+    ctx = normalize_exam_context(exam_context)
+    exam_style = exam_style_instructions(ctx)
+
     system = (
         "You are Study Coach Drill Agent.\n"
         "You MUST output ONLY valid JSON. No markdown, no commentary.\n"
@@ -29,19 +36,34 @@ def build_drill_from_pattern(
         "tips": ["string"],
     }
 
-    style_rules = "Be concise." if lite_mode else "Be clear and student-friendly."
+    # Silent Lite mode = less verbose, more structured
+    if lite_mode:
+        style_rules = (
+            "SILENT_LITE: ultra concise. "
+            "No extra explanation. "
+            "Each expected_answer <= 2 lines. "
+            "tips length <= 2."
+        )
+        max_tokens = 380
+    else:
+        style_rules = "Clear and student-friendly."
+        max_tokens = 650
 
     prompt = (
         f"Return ONLY JSON matching this schema:\n{required_schema}\n\n"
         f"STYLE: {style_rules}\n"
-        f"LANGUAGE_PREFERENCE: {language_pref or 'english'}\n\n"
+        f"LANGUAGE_PREFERENCE: {language_pref or 'english'}\n"
+        f"EXAM_CONTEXT: {ctx}\n"
+        f"{exam_style}\n\n"
         f"PATTERN_KEY: {pattern_key}\n"
         f"PATTERN_SUMMARY: {pattern_summary}\n\n"
         "Create 2 micro-questions that directly target this mistake.\n"
-        "Include a short rubric for what earns full credit.\n"
+        "If EXAM_CONTEXT != none: make q1 MCQ-like (include options in the question text), "
+        "and q2 integer/numeric-answer style.\n"
+        "Rubric must be short: what earns full credit.\n"
     )
 
-    data = call_claude_json(system=system, prompt=prompt, max_tokens=600, temperature=0.2)
+    data = call_claude_json(system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.2)
 
     # Minimal validation + deterministic fallback
     if not isinstance(data, dict) or "drill" not in data:
@@ -49,18 +71,24 @@ def build_drill_from_pattern(
             "pattern_key": pattern_key,
             "drill": {
                 "q1": {
-                    "question": f"Quick check: Explain the correct approach for pattern '{pattern_key}'.",
-                    "expected_answer": "A clear correct approach (steps) that avoids the mistake.",
-                    "rubric": "Must include the key rule + one example.",
+                    "question": f"[MCQ] Which step fixes '{pattern_key}'?\n(A) Repeat same operation\n(B) Use inverse operation\n(C) Ignore constant\n(D) Guess",
+                    "expected_answer": "B",
+                    "rubric": "Full credit: chooses inverse-operation fix.",
                 },
                 "q2": {
-                    "question": "Do a similar example and show the correct final answer.",
-                    "expected_answer": "Correct final answer with minimal correct reasoning.",
-                    "rubric": "Correct result + no contradiction in steps.",
+                    "question": "Numeric: Solve a similar mini example correctly (show final answer only).",
+                    "expected_answer": "Correct final answer.",
+                    "rubric": "Full credit: correct final value.",
                 },
             },
-            "tips": ["We could not generate an AI drill; using fallback drill."],
+            "tips": ["Use inverse operations.", "Do the same to both sides."],
         }
+
+    # Enforce silent-lite constraints deterministically (extra safety)
+    if lite_mode:
+        tips = data.get("tips") or []
+        if isinstance(tips, list) and len(tips) > 2:
+            data["tips"] = tips[:2]
 
     return data
 

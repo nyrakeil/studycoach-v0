@@ -1,5 +1,7 @@
+# backend/app/services/claude_json.py
+
 import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from app.config import get_settings
 
@@ -17,7 +19,7 @@ def _safe_json_loads(text: str) -> Dict[str, Any]:
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end != -1 and end > start:
-        return json.loads(text[start:end + 1])
+        return json.loads(text[start : end + 1])
 
     raise ValueError(f"Model did not return valid JSON. Raw: {text[:300]}")
 
@@ -35,16 +37,14 @@ def call_claude_json(
     """
     settings = get_settings()
 
-    if not settings.anthropic_api_key:
+    api_key = (settings.anthropic_api_key or "").strip()
+    if not api_key:
         # Deterministic fallback for dev/demo safety
-        return {
-            "error": "ANTHROPIC_API_KEY not set",
-            "fallback": True,
-        }
+        return {"error": "ANTHROPIC_API_KEY not set", "fallback": True}
 
     from anthropic import Anthropic
 
-    client = Anthropic(api_key=settings.anthropic_api_key)
+    client = Anthropic(api_key=api_key)
 
     msg = client.messages.create(
         model=model,
