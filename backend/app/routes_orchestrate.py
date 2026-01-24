@@ -1,0 +1,134 @@
+import uuid
+from typing import Optional, Any, Dict, List
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.services.orchestrator_service import orchestrate_diagnose
+from app.services.drill_service import fetch_memory_unit, build_drill_from_pattern
+
+
+router = APIRouter(prefix="/orchestrate", tags=["orchestrate"])
+
+
+class OrchestrateDiagnoseIn(BaseModel):
+    user_id: str
+    question_text: str
+    user_answer: str
+    correct_answer: Optional[str] = None
+
+    language_pref: Optional[str] = Field(default="english")
+    lite_mode: bool = Field(default=False)
+    include_drill: bool = Field(default=True)
+
+
+class DrillBlock(BaseModel):
+    question: str
+    expected_answer: str
+    rubric: str
+
+
+class DrillOut(BaseModel):
+    pattern_key: str
+    drill: Dict[str, DrillBlock]
+    tips: List[str]
+
+
+class OrchestrateDiagnoseOut(BaseModel):
+    path: str
+
+    mistake_type: str
+    root_cause: str
+    corrected_reasoning: str
+    one_example: str
+
+    minimal_fix: str
+    checklist: List[str]
+
+    pattern_key: str
+    pattern_frequency: int
+    pattern_callout: Optional[str] = None
+
+    attempt_id: str
+    memory_unit_id: str
+
+    drill: Optional[Dict[str, Any]] = None
+
+
+@router.post("/diagnose", response_model=OrchestrateDiagnoseOut)
+def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Depends(get_db)):
+    try:
+        user_uuid = uuid.UUID(payload.user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="user_id must be a valid UUID")
+
+    try:
+        result, _, _ = orchestrate_diagnose(
+            db=db,
+            user_id=user_uuid,
+            question_text=payload.question_text,
+            user_answer=payload.user_answer,
+            correct_answer=payload.correct_answer,
+            language_pref=payload.language_pref,
+            lite_mode=payload.lite_mode,
+            include_drill=payload.include_drill,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    freq = int(result.get("pattern_frequency") or 1)
+    callout = None
+    if freq >= 3:
+        callout = f"Pattern detected: you’ve made this mistake {freq} times — we’ll kill it now."
+
+    return OrchestrateDiagnoseOut(
+        path=result["path"],
+        mistake_type=result["mistake_type"],
+        root_cause=result["root_cause"],
+        corrected_reasoning=result["corrected_reasoning"],
+        one_example=result["one_example"],
+        minimal_fix=result["minimal_fix"],
+        checklist=result.get("checklist") or [],
+        pattern_key=result["pattern_key"],
+        pattern_frequency=freq,
+        pattern_callout=callout,
+        attempt_id=result["attempt_id"],
+        memory_unit_id=result["memory_unit_id"],
+        drill=result.get("drill"),
+    )
+
+
+class OrchestrateDrillIn(BaseModel):
+    user_id: str
+    pattern_key: Optional[str] = None
+    memory_unit_id: Optional[str] = None
+
+    language_pref: Optional[str] = Field(default="english")
+    lite_mode: bool = Field(default=False)
+
+
+@router.post("/drill", response_model=Dict[str, Any])
+def orchestrate_drill(payload: OrchestrateDrillIn, db: Session = Depends(get_db)):
+    try:
+        user_uuid = uuid.UUID(payload.user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="user_id must be a valid UUID")
+
+    mu = fetch_memory_unit(
+        db,
+        user_id=user_uuid,
+        memory_unit_id=payload.memory_unit_id,
+        pattern_key=payload.pattern_key,
+    )
+    if not mu:
+        raise HTTPException(status_code=404, detail="No matching memory_unit found for this user.")
+
+    drill = build_drill_from_pattern(
+        pattern_key=mu.pattern_key,
+        pattern_summary=mu.summary or "",
+        language_pref=payload.language_pref,
+        lite_mode=payload.lite_mode,
+    )
+    return drill
