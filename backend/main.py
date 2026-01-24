@@ -9,7 +9,7 @@ from app.routes_demo import router as demo_router
 from app.routes_orchestrate import router as orchestrate_router
 from app.routes_me import router as me_router
 
-app = FastAPI(title="Study Coach API", version="0.4.0")
+app = FastAPI(title="Study Coach API", version="0.5.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -33,4 +33,5 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "phase": "B"}
+    return {"ok": True, "phase": "B", "orchestrator_audit": True}
+

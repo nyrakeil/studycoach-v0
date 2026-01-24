@@ -1,4 +1,7 @@
+# backend/app/services/orchestrator_service.py
+
 import uuid
+import time
 from typing import Any, Dict, Optional, Tuple, List
 
 from sqlalchemy.orm import Session
@@ -10,11 +13,11 @@ from app.services.claude_json import call_claude_json
 from app.services.drill_service import build_drill_from_pattern
 
 
+def _now_ms() -> float:
+    return time.perf_counter() * 1000.0
+
+
 def router_decide_path(correct_answer: Optional[str]) -> str:
-    """
-    Keep router deterministic for demo stability.
-    Later you can upgrade this to a Claude router agent.
-    """
     return "with_correct_answer" if (correct_answer and correct_answer.strip()) else "infer_correct_answer"
 
 
@@ -118,14 +121,23 @@ def orchestrate_diagnose(
     lite_mode: bool,
     include_drill: bool,
 ) -> Tuple[Dict[str, Any], Attempt, Any]:
+
+    audit: List[Dict[str, Any]] = []
+    t0 = _now_ms()
+
     # 1) Memory retrieval
+    s = _now_ms()
     memories = get_recent_memories(db, user_id, limit=10)
     memories_text = "\n".join([f"- {m.get('pattern_key')}: {m.get('summary')}" for m in memories]) or "None"
+    audit.append({"step": "memory_retrieval", "ms": round(_now_ms() - s, 2)})
 
     # 2) Router (deterministic)
+    s = _now_ms()
     path = router_decide_path(correct_answer)
+    audit.append({"step": "router", "ms": round(_now_ms() - s, 2), "path": path})
 
     # 3) Diagnosis agent
+    s = _now_ms()
     diag = diagnosis_agent(
         question_text=question_text,
         user_answer=user_answer,
@@ -134,8 +146,8 @@ def orchestrate_diagnose(
         language_pref=language_pref,
         lite_mode=lite_mode,
     )
+    audit.append({"step": "diagnosis_agent", "ms": round(_now_ms() - s, 2)})
 
-    # Basic required keys check
     for k in ["mistake_type", "root_cause", "corrected_reasoning", "one_example", "memory_unit"]:
         if k not in diag:
             raise RuntimeError(f"Diagnosis agent missing key: {k}")
@@ -151,6 +163,7 @@ def orchestrate_diagnose(
         metadata = {}
 
     # 4) Tutor agent
+    s = _now_ms()
     tutor = tutor_agent(
         question_text=question_text,
         corrected_reasoning=corrected_reasoning,
@@ -158,11 +171,15 @@ def orchestrate_diagnose(
         language_pref=language_pref,
         lite_mode=lite_mode,
     )
+    audit.append({"step": "tutor_agent", "ms": round(_now_ms() - s, 2)})
 
     # 5) Stable pattern key (derived in code)
+    s = _now_ms()
     pattern_key = derive_pattern_key(mistake_type=mistake_type, root_cause=root_cause)
+    audit.append({"step": "derive_pattern_key", "ms": round(_now_ms() - s, 2), "pattern_key": pattern_key})
 
     # 6) Write Attempt
+    s = _now_ms()
     attempt = Attempt(
         user_id=user_id,
         question_text=question_text,
@@ -174,8 +191,10 @@ def orchestrate_diagnose(
     db.add(attempt)
     db.commit()
     db.refresh(attempt)
+    audit.append({"step": "db_write_attempt", "ms": round(_now_ms() - s, 2)})
 
-    # 7) Upsert MemoryUnit (increments frequency)
+    # 7) Upsert MemoryUnit
+    s = _now_ms()
     memory_row = upsert_memory_unit(
         db=db,
         user_id=user_id,
@@ -183,16 +202,21 @@ def orchestrate_diagnose(
         summary=summary,
         metadata=metadata,
     )
+    audit.append({"step": "db_upsert_memory", "ms": round(_now_ms() - s, 2), "frequency": int(memory_row.frequency or 1)})
 
     # 8) Optional drill agent
     drill = None
     if include_drill:
+        s = _now_ms()
         drill = build_drill_from_pattern(
             pattern_key=pattern_key,
             pattern_summary=summary or root_cause,
             language_pref=language_pref,
             lite_mode=lite_mode,
         )
+        audit.append({"step": "drill_agent", "ms": round(_now_ms() - s, 2)})
+
+    audit.append({"step": "total", "ms": round(_now_ms() - t0, 2)})
 
     return (
         {
@@ -208,6 +232,7 @@ def orchestrate_diagnose(
             "memory_unit_id": str(memory_row.id),
             "attempt_id": str(attempt.id),
             "drill": drill,
+            "audit": audit,  # ✅ NEW
         },
         attempt,
         memory_row,

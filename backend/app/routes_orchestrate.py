@@ -35,6 +35,12 @@ class DrillOut(BaseModel):
     drill: Dict[str, DrillBlock]
     tips: List[str]
 
+class AuditStep(BaseModel):
+    step: str
+    ms: float
+    path: Optional[str] = None
+    pattern_key: Optional[str] = None
+    frequency: Optional[int] = None
 
 class OrchestrateDiagnoseOut(BaseModel):
     path: str
@@ -55,6 +61,8 @@ class OrchestrateDiagnoseOut(BaseModel):
     memory_unit_id: str
 
     drill: Optional[Dict[str, Any]] = None
+
+    audit: List[AuditStep] = []  # ✅ NEW
 
 
 @router.post("/diagnose", response_model=OrchestrateDiagnoseOut)
@@ -97,6 +105,7 @@ def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Dep
         attempt_id=result["attempt_id"],
         memory_unit_id=result["memory_unit_id"],
         drill=result.get("drill"),
+        audit=result.get("audit") or [],  # ✅ NEW
     )
 
 
