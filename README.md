@@ -1,5 +1,44 @@
 # studycoach-v0
 AI-powered learning diagnosis system that remembers why you fail and helps you improve.
+_____________________________________________________________
+
+🧪 How to Use (Judge / Demo Mode)
+
+This project is demo-ready. No setup required.
+
+Step 1 — Open the app
+👉 https://studycoach-v0-p294.vercel.app
+
+Step 2 — Login
+Click “Use Demo Mode”
+(Email magic-link auth is intentionally disabled for demos to avoid OTP friction)
+
+Step 3 — Diagnose a mistake
+On the Diagnose tab:
+    1.Paste a question (math / logic / CS / etc.)
+    2.Paste a wrong attempt (important)
+    3.(Optional) Paste the correct answer
+    4.Click Diagnose
+
+You’ll see:
+    Detected mistake pattern
+    Root cause explanation
+    Minimal fix
+    Optional micro-drill
+
+Step 4 — View patterns
+Go to Patterns:
+    See recurring mistake types
+    Frequency and last occurrence
+    This is the core innovation
+
+Step 5 — Practice targeted drills
+Go to Drill:
+    Practice only what you repeatedly get wrong
+    Not random questions
+
+Tip: Try giving plausible wrong answers to see stronger pattern detection.
+_____________________________________________________________
 
 🧠 Study Coach v0
 
