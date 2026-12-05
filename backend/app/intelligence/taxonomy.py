@@ -133,3 +133,14 @@ def validate(db: Any, *, concept_id: str, misconception_id: Optional[str]) -> bo
     if misconception_id is None:
         return any(m.concept_id == concept_id for m in items)
     return any(m.misconception_id == misconception_id and m.concept_id == concept_id for m in items)
+
+
+def correct_view(misconception_id: str) -> Optional[str]:
+    """The reviewed 'correct' text for a misconception (used for targeted contrast)."""
+    if not is_taxonomy_id(misconception_id):
+        return None
+    data = read_yaml(taxonomy_path(misconception_id.split(".", 1)[0], "misconceptions"))
+    for m in data.get("misconceptions") or []:
+        if isinstance(m, dict) and m.get("id") == misconception_id:
+            return m.get("correct")
+    return None

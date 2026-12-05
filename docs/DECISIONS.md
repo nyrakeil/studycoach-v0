@@ -201,6 +201,14 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - No answer → `no_error` without an LLM call. LLM failures raise `LLMError`, and the caller writes nothing.
 - The taxonomy comes from the YAML through `taxonomy.candidates`/`validate` until migrations 0002/0003 put it in the database; the signatures already take `db`.
 
+**D-029 · 2026-12-05 · Accepted — Learn orchestration details (A-021, A-023).**
+- `run_learn` owns the transaction. A failure after the observation was written (e.g. explanation LLM error) **rolls back** the attempt and observation, then records only a `failed` attempt (no diagnosis fields) and the trace, then raises the error envelope with `details.trace_id`.
+- `clarify` and `advance` use fixed texts (no LLM call). `ungrounded` uses a fixed "not covered by your materials" text: MVP answer to Q5.
+- A targeted assessment is generated for `explain_and_check`, `targeted_contrast` and `prerequisite_remediation` when the explanation is `grounded` or `partially_grounded` (invalid citations already stripped); never when `ungrounded`. Assessment failure **degrades** to `assessment: null` (trace step `failed`) instead of failing the request.
+- `target_misconception_id` is passed only when the assessment targets the diagnosed concept (not for prerequisite remediation).
+- Retrieval or persistence exceptions → 503 `dependency_unavailable` (generic message).
+- The explanation prompt includes the taxonomy's human-reviewed `correct` text as the reference view; the model may only cite retrieved chunk IDs, and anything not validated is removed before the response.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

@@ -84,9 +84,9 @@ Not covered by this single call: the tighter lite-mode budgets (tutor 260, drill
 | ID | Task | Owner | Pri | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
 | A-020 | Intervention policy `select()` (pure, precedence per BLUEPRINT §7.1) | A | P0 | S-003 | One test per branch (≥ 11) | Done (`app/intelligence/policy.py`; 12 branch + 6 precedence tests) |
-| A-021 | Orchestrator + `POST /api/v1/learn`: state machine incl. ungrounded, low-confidence, unclassified, weak prerequisite, repeated, mastered and failure branches | A | P0 | A-016, A-017, A-020, B-014, B-016, B-022 (stubs acceptable first) | Branch tests with fake services; failure path writes no observations | Backlog |
+| A-021 | Orchestrator + `POST /api/v1/learn`: state machine incl. ungrounded, low-confidence, unclassified, weak prerequisite, repeated, mastered and failure branches | A | P0 | A-016, A-017, A-020, B-014, B-016, B-022 (stubs acceptable first) | Branch tests with fake services; failure path writes no observations | In Progress: state machine done (`app/intelligence/orchestrator.py`, injected `LearnServices`, 21 branch tests). **Open:** wire `POST /api/v1/learn` once attempts/memory/trace persistence (A-015/A-017/A-022, blocked on B's 0002) and B's services or stubs exist; `request_id` idempotency |
 | A-022 | Traces: migration `0006`, `TraceRecorder`, `/api/v1/traces` | A | P0 | A-015 | Every learn and submit run has a trace; no raw prompts stored | Backlog |
-| A-023 | Grounded explanation generation with chunk-ID citations + validation via B-018 | A | P0 | A-011, B-018 | Invalid citations → `partially_grounded`/`ungrounded`, never shown as valid | Backlog |
+| A-023 | Grounded explanation generation with chunk-ID citations + validation via B-018 | A | P0 | A-011, B-018 | Invalid citations → `partially_grounded`/`ungrounded`, never shown as valid | Done (`app/intelligence/explain.py`; `validate_citations` injected until B-018) |
 | A-024 | Profile API: misconception stats, history, mastery (from B), unverified count | A | P0 | A-017, B-022 | Contract tests | Backlog |
 | B-018 | Citation validator (`validate_citations`) | B | P0 | B-014 | Unknown chunk ID / bad quote → invalid | Backlog |
 | B-020 | Migration `0005_assessment_mastery` (+ RLS) | B | P0 | B-011 | Up, down, up on dev | Backlog |

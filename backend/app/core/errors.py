@@ -61,6 +61,13 @@ def unauthenticated(message: str = "Authentication required") -> APIError:
     return APIError(401, "unauthenticated", message, headers={"WWW-Authenticate": "Bearer"})
 
 
+def llm_api_error(exc: LLMError, *, details: Optional[dict] = None) -> APIError:
+    """Enveloped error for an LLM failure inside a v1 workflow (keeps e.g. trace_id in details)."""
+    status, code, message = _LLM_ERRORS.get(exc.kind, _LLM_ERRORS["unavailable"])
+    headers = {"Retry-After": "30"} if status == 429 else None
+    return APIError(status, code, message, details={"kind": exc.kind, **(details or {})}, headers=headers)
+
+
 def _is_v1(request: Request) -> bool:
     return request.url.path.startswith(V1_PREFIX)
 
