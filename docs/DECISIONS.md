@@ -233,6 +233,12 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - If a refresh fails, the last good keys keep working for up to 24 h. With no usable keys the response is 503 `dependency_unavailable`, not 401. An unknown `kid` with a valid key set is still 401, and refetches for unknown kids stay limited to one per 30 s.
 - Keys without `alg` are accepted only as ES256 (EC P-256) or RS256 (RSA). Keys with `use` other than `sig`, without `verify` in `key_ops`, or with any other algorithm are ignored; at most 20 keys are read.
 
+**D-042 · 2026-12-06 · Accepted — One v1 error envelope for both engines; CORS on 500s; production config gate (M6, M7).**
+- `HTTPException(detail={"code", "message"[, "details"]})` (B's interim shape, B's D-028) is lifted into the envelope when the code is a contract code **for that HTTP status** (API_CONTRACTS §1.1, plus `request_in_progress` for 409) and the message is safe text (printable, no markup or braces, ≤ 300 characters). Otherwise the status default code and message are used. Only flat, short, scalar `details` survive. Plain-string details are kept for 4xx only. B's routes need no change; `APIError` remains the preferred way to raise.
+- Unexpected exceptions are turned into the 500 response by a pure ASGI middleware that sits **inside** CORS, so browsers receive the real 500 (with `Access-Control-Allow-Origin` and `X-Request-ID`) instead of an opaque CORS failure.
+- With `ENVIRONMENT=production` (or `prod`), startup refuses to run unless: `SUPABASE_URL` is `https://<ref>.supabase.co`; `SUPABASE_JWT_AUDIENCE` is `authenticated`; `CORS_ALLOWED_ORIGINS` lists only `https://` origins (no `*`, no localhost); any `CORS_ALLOWED_ORIGIN_REGEX` is anchored `^https://…$` and rejects a fixed list of foreign origins (e.g. `https://attacker.vercel.app`); `ANTHROPIC_API_KEY` is set; `DATABASE_URL` is not a placeholder. The error lists setting names, never values.
+- **Deploy precondition (A-006):** Render must set `ENVIRONMENT=production`, otherwise the gate does not run. The current Render value is unverified.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

@@ -44,9 +44,11 @@ Raise `app.core.errors.APIError(status, code, message)` (or `not_found()`, `unau
 
 **Insufficient grounding, low confidence and unclassified are not errors.** They return 200 with an explicit `status`.
 
+Routes that raise `HTTPException(detail={"code", "message"})` get the same envelope when the code is listed above for that status; anything else falls back to the status default (D-042). 409 may also carry `request_in_progress` (§3.4a). Unexpected 500s carry CORS headers and `X-Request-ID`.
+
 ## 2. Implemented endpoints (v0)
 
-All are unauthenticated and trust the client's `user_id` (audit #3).
+**Since C1 (D-040) all v0 routes require `Authorization: Bearer <Supabase access token>`.** The user comes from the token. `user_id` in a body or query is optional and deprecated: omitted → token user; not a UUID → 400; another user's ID → 403 (nothing read or written). `/coach/diagnose`, `/orchestrate/diagnose` and `/orchestrate/drill` share the per-user `learn` rate limit (429 + `Retry-After`). `/demo/user` was removed; `/attempts/test` counts only the caller's rows.
 
 Errors (A-003): any `SQLAlchemyError` → **503** `{"detail": "Database unavailable"}`; any other unhandled exception → **500** `{"detail": "Internal server error"}`. No response contains exception text, SQL or model output.
 

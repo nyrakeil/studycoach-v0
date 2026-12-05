@@ -5,6 +5,8 @@ from fastapi import FastAPI
 from app.api.v1.me import router as v1_me_router
 from app.api.v1.traces import router as v1_traces_router
 from app.api.v1.profile import router as v1_profile_router
+from app.config import get_settings
+from app.core.config_check import check_production_config
 from app.core.cors import add_cors
 from app.core.errors import register_error_handlers
 from app.core.request_id import RequestIDMiddleware
@@ -13,6 +15,9 @@ from app.routes_coach import router as coach_router
 from app.routes_orchestrate import router as orchestrate_router
 from app.routes_me import router as me_router
 
+
+# Fail fast on a misconfigured production deploy (M7, D-042). No-op outside production.
+check_production_config(get_settings())
 
 app = FastAPI(title="Study Coach API", version="0.7.0")
 

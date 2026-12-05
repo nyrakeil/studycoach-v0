@@ -10,6 +10,7 @@ No response ever contains exception text, SQL, stack traces or model output.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Optional
 
 from fastapi import FastAPI, Request
@@ -17,6 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import Request as StarletteRequest
 
 from app.contracts.common import LLMError
 from app.core.request_id import HEADER, request_id_from
@@ -31,6 +33,18 @@ _STATUS_CODES = {
     415: "unsupported_media_type", 422: "validation_error", 429: "rate_limited",
     500: "internal_error", 502: "llm_output_invalid", 503: "dependency_unavailable",
 }
+
+# Codes a route may put in HTTPException(detail={"code", "message"}) (B's interim shape, D-028(B)).
+# A code is kept only if it is a contract code for that HTTP status (API_CONTRACTS §1.1).
+_CODES_BY_STATUS: dict[int, set[str]] = {
+    400: {"bad_request"}, 401: {"unauthenticated"}, 403: {"forbidden"}, 404: {"not_found"},
+    409: {"idempotency_conflict", "request_in_progress"}, 413: {"payload_too_large"},
+    415: {"unsupported_media_type"}, 422: {"validation_error"}, 429: {"rate_limited"},
+    502: {"llm_output_invalid"}, 503: {"llm_unavailable", "dependency_unavailable"},
+}
+# Safe user-facing text: printable, no markup/braces, bounded. Anything else is replaced.
+_SAFE_MESSAGE = re.compile(r"^[^\x00-\x1f<>{}\\]{1,300}$")
+_SAFE_DETAIL_KEY = re.compile(r"^[a-z_]{1,40}$")
 
 _LLM_ERRORS = {
     "unavailable": (503, "llm_unavailable", "The language model is unavailable. Please retry."),
@@ -68,6 +82,38 @@ def llm_api_error(exc: LLMError, *, details: Optional[dict] = None) -> APIError:
     return APIError(status, code, message, details={"kind": exc.kind, **(details or {})}, headers=headers)
 
 
+def _safe_details(raw: Any) -> dict:
+    """Only flat, short, scalar details survive (e.g. {"bucket": "learn", "limit": 20})."""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for k, v in list(raw.items())[:10]:
+        if isinstance(k, str) and _SAFE_DETAIL_KEY.match(k) and (
+                isinstance(v, (bool, int, float)) or v is None
+                or (isinstance(v, str) and _SAFE_MESSAGE.match(v) and len(v) <= 120)):
+            out[k] = v
+    return out
+
+
+def http_error_parts(status: int, detail: Any) -> tuple[str, str, dict]:
+    """(code, message, details) for an HTTPException on a v1 path (M6, D-042).
+
+    - detail={"code", "message"[, "details"]}: kept when the code is a contract code for this
+      status and the message is safe text; otherwise the status default is used.
+    - detail="text": kept for 4xx only (5xx text could carry internals).
+    """
+    default_code = _STATUS_CODES.get(status, "error")
+    default_msg = default_code.replace("_", " ").capitalize()
+    if isinstance(detail, dict):
+        code, msg = detail.get("code"), detail.get("message")
+        if code in _CODES_BY_STATUS.get(status, set()) and isinstance(msg, str) and _SAFE_MESSAGE.match(msg):
+            return code, msg, _safe_details(detail.get("details"))
+        return default_code, default_msg, {}
+    if isinstance(detail, str) and status < 500 and _SAFE_MESSAGE.match(detail):
+        return default_code, detail, {}
+    return default_code, default_msg, {}
+
+
 def _is_v1(request: Request) -> bool:
     return request.url.path.startswith(V1_PREFIX)
 
@@ -95,9 +141,9 @@ def register_error_handlers(app: FastAPI) -> None:
         if not _is_v1(request):
             return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail},
                                 headers=getattr(exc, "headers", None))
-        code = _STATUS_CODES.get(exc.status_code, "error")
-        message = exc.detail if isinstance(exc.detail, str) and exc.status_code < 500 else code.replace("_", " ")
-        return envelope(request, exc.status_code, code, message, headers=getattr(exc, "headers", None))
+        code, message, details = http_error_parts(exc.status_code, exc.detail)
+        return envelope(request, exc.status_code, code, message, details=details,
+                        headers=getattr(exc, "headers", None))
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(request: Request, exc: RequestValidationError):
@@ -126,7 +172,41 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
-        logger.exception("unhandled error on %s %s", request.method, request.url.path)
-        if not _is_v1(request):
-            return JSONResponse(status_code=500, content={"detail": "Internal server error"})
-        return envelope(request, 500, "internal_error", "Internal server error")
+        return internal_error_response(request)
+
+    # Innermost user middleware (added before CORS): unexpected exceptions become a 500
+    # *inside* CORSMiddleware, so the browser sees the real 500 with CORS headers (M7, D-042).
+    app.add_middleware(CatchAllMiddleware)
+
+
+def internal_error_response(request: Request) -> JSONResponse:
+    logger.exception("unhandled error on %s %s", request.method, request.url.path)
+    if not _is_v1(request):
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+    return envelope(request, 500, "internal_error", "Internal server error")
+
+
+class CatchAllMiddleware:
+    """Pure ASGI. Converts an exception into the 500 response if nothing was sent yet."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def tracking_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception:
+            if started:
+                raise
+            response = internal_error_response(StarletteRequest(scope))
+            await response(scope, receive, send)
