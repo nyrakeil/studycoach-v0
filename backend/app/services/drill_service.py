@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import MemoryUnit
 from app.services.claude_json import ClaudeResponseError, call_claude_json
+from app.services.memory_service import exclude_fallback_rows
 from app.services.exam_context import normalize_exam_context, exam_style_instructions
 
 logger = logging.getLogger(__name__)
@@ -71,9 +72,12 @@ def build_drill_from_pattern(
     except ClaudeResponseError as e:
         logger.warning("drill_agent: LLM response unusable (reason=%s); using deterministic fallback", e.reason)
         data = None
+    except Exception as e:  # network / API errors: never surface as a 500
+        logger.warning("drill_agent: LLM call failed (%s); using deterministic fallback", type(e).__name__)
+        data = None
 
     # Minimal validation + deterministic fallback
-    if not isinstance(data, dict) or "drill" not in data:
+    if not isinstance(data, dict) or not isinstance(data.get("drill"), dict):
         return {
             "pattern_key": pattern_key,
             "drill": {
@@ -107,7 +111,7 @@ def fetch_memory_unit(
     memory_unit_id: Optional[str] = None,
     pattern_key: Optional[str] = None,
 ) -> Optional[MemoryUnit]:
-    q = db.query(MemoryUnit).filter(MemoryUnit.user_id == user_id)
+    q = exclude_fallback_rows(db.query(MemoryUnit).filter(MemoryUnit.user_id == user_id))
 
     if memory_unit_id:
         try:

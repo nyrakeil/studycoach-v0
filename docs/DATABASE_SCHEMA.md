@@ -39,6 +39,7 @@ The tables were created outside the repository; the code has no migrations or `c
 Known data quality issues:
 
 - Rows created by fallbacks (`pattern_key` = `fallback_mode`, `fallback_mode_no_ca`, or `unknown` from the no-key path of `/coach/diagnose`) are mixed in with genuine patterns (A-004).
+  - Since A-002 no new fallback rows are written. Existing ones are hidden on read (`memory_service.exclude_fallback_rows`: known fallback `pattern_key`s or `metadata_json @> {"fallback": true}`) from the prompt context, `/me/patterns` and drill lookup. They stay in the table until A-004 is approved.
 - No unique `(user_id, pattern_key)` constraint is declared in the code, so concurrent upserts could duplicate rows [U].
 
 ## 2. Proposed tables (v1)

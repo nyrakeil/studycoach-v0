@@ -1,27 +1,28 @@
 import uuid
 from typing import List, Optional, Dict, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
 from app.database import get_db
 from app.models import MemoryUnit
+from app.services.memory_service import exclude_fallback_rows
 
 
 router = APIRouter(prefix="/me", tags=["me"])
 
 
 @router.get("/patterns")
-def get_my_patterns(user_id: str, limit: int = 20, db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
+def get_my_patterns(user_id: str, limit: int = Query(default=20, ge=1, le=100), db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
     try:
         user_uuid = uuid.UUID(user_id)
     except Exception:
         raise HTTPException(status_code=400, detail="user_id must be a valid UUID")
 
+    # Fallback rows written before A-002 are hidden, not deleted (A-004).
     rows = (
-        db.query(MemoryUnit)
-        .filter(MemoryUnit.user_id == user_uuid)
+        exclude_fallback_rows(db.query(MemoryUnit).filter(MemoryUnit.user_id == user_uuid))
         .order_by(desc(MemoryUnit.frequency), desc(MemoryUnit.last_seen))
         .limit(limit)
         .all()

@@ -98,6 +98,17 @@ Request and response models are Pydantic in `app/contracts/`. TypeScript types a
 - Every output is validated before persistence.
 - An adversarial set of 5–10 cases is part of the evaluation. Results are reported as observed mitigation effectiveness, never as immunity.
 
+**D-020 · 2026-12-05 · Accepted — v0 fallbacks are shown, never stored; old fallback rows are hidden on read (A-002).**
+- `/orchestrate/diagnose` still returns 200 on an LLM failure, with `llm_fallback=true` and the placeholder text, so the v0 UI keeps working. It writes no `attempts` or `memory_units` row, skips the tutor and drill agents, and returns `attempt_id`/`memory_unit_id` = null (an additive, nullable change to the response).
+- `/coach/diagnose` has no fallback: every failure is a 502/503 with no write.
+- Rows already written by fallbacks are filtered out on read (prompt memory context, `/me/patterns`, drill lookup) instead of deleted; deletion is a production data change and waits for A-004 approval.
+- *Alternative:* return 503 from `/orchestrate/diagnose` on fallback (cleaner, but breaks the deployed v0 frontend, which has no error state for it).
+
+**D-021 · 2026-12-05 · Accepted — v0 error mapping (A-003).**
+- App-level handlers: `SQLAlchemyError` → 503 `Database unavailable`; anything else → 500 `Internal server error`. The engine uses `hide_parameters=True`, so logged SQL errors carry no student text.
+- LLM network/API errors: tutor and drill fall back deterministically; `/coach/diagnose` → 503. Bad `user_id` → 400 on every v0 route; `limit` bounded to 1–100.
+- The v1 error envelope (A-018) replaces this for `/api/v1`.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

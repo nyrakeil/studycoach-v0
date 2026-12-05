@@ -56,8 +56,9 @@ class OrchestrateDiagnoseOut(BaseModel):
     pattern_frequency: int
     pattern_callout: Optional[str] = None
 
-    attempt_id: str
-    memory_unit_id: str
+    # None when llm_fallback=True: fallback results are never persisted (A-002).
+    attempt_id: Optional[str] = None
+    memory_unit_id: Optional[str] = None
 
     drill: Optional[Dict[str, Any]] = None
     audit: List[AuditStep] = []
@@ -79,24 +80,25 @@ def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Dep
     except Exception:
         raise HTTPException(status_code=400, detail="user_id must be a valid UUID")
 
-    try:
-        result, _, _ = orchestrate_diagnose(
-            db=db,
-            user_id=user_uuid,
-            question_text=payload.question_text,
-            user_answer=payload.user_answer,
-            correct_answer=payload.correct_answer,
-            language_pref=payload.language_pref,
-            lite_mode=payload.lite_mode,
-            include_drill=payload.include_drill,
-            exam_context=payload.exam_context,
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    # LLM failures become an explicit fallback result (llm_fallback=True).
+    # DB errors and unexpected errors go to the app-level handlers in main.py,
+    # which return a generic message (no exception text in the response).
+    result, _, _ = orchestrate_diagnose(
+        db=db,
+        user_id=user_uuid,
+        question_text=payload.question_text,
+        user_answer=payload.user_answer,
+        correct_answer=payload.correct_answer,
+        language_pref=payload.language_pref,
+        lite_mode=payload.lite_mode,
+        include_drill=payload.include_drill,
+        exam_context=payload.exam_context,
+    )
 
-    freq = int(result.get("pattern_frequency") or 1)
+    is_fallback = bool(result.get("llm_fallback", False))
+    freq = int(result.get("pattern_frequency") or 0)
     callout = None
-    if freq >= 3:
+    if not is_fallback and freq >= 3:
         callout = f"Pattern detected: you’ve made this mistake {freq} times — we’ll kill it now."
 
     return OrchestrateDiagnoseOut(
@@ -110,14 +112,14 @@ def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Dep
         pattern_key=result["pattern_key"],
         pattern_frequency=freq,
         pattern_callout=callout,
-        attempt_id=result["attempt_id"],
-        memory_unit_id=result["memory_unit_id"],
+        attempt_id=result.get("attempt_id"),
+        memory_unit_id=result.get("memory_unit_id"),
         drill=result.get("drill"),
         audit=result.get("audit") or [],
         lite_mode=bool(result.get("lite_mode", False)),
         exam_context=str(result.get("exam_context") or "none"),
         exam_trap=result.get("exam_trap"),
-        llm_fallback=bool(result.get("llm_fallback", False)),
+        llm_fallback=is_fallback,
         fallback_reason=result.get("fallback_reason"),
     )
 

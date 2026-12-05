@@ -1,3 +1,4 @@
+import logging
 import uuid
 from typing import Optional, Any, Dict
 
@@ -11,6 +12,8 @@ from app.services.memory_service import get_recent_memories, upsert_memory_unit
 from app.services.claude_service import diagnose_with_claude
 from app.services.claude_json import ClaudeResponseError
 from app.services.patterns import derive_pattern_key
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/coach", tags=["coach"])
 
@@ -47,7 +50,7 @@ def diagnose(payload: DiagnoseIn, db: Session = Depends(get_db)):
     # 1) Retrieve recent memories (context for Claude)
     memories = get_recent_memories(db, user_uuid, limit=10)
 
-    # 2) Call Claude
+    # 2) Call Claude. Every failure path raises before anything is saved.
     try:
         result: Dict[str, Any] = diagnose_with_claude(
             question_text=payload.question_text,
@@ -56,15 +59,26 @@ def diagnose(payload: DiagnoseIn, db: Session = Depends(get_db)):
             memory_context=memories,
         )
     except ClaudeResponseError as e:
-        # Refused / truncated / empty / non-JSON reply: fail before anything is saved.
+        # Refused / truncated / empty / non-JSON reply.
         raise HTTPException(status_code=502, detail=f"LLM response unusable: {e.reason}")
+    except Exception as e:  # network / API errors; exception text is logged, never returned
+        logger.warning("coach.diagnose: LLM call failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=503, detail="LLM unavailable")
 
-    required = ["mistake_type", "root_cause", "corrected_reasoning", "one_example", "memory_unit"]
-    for k in required:
-        if k not in result:
-            raise HTTPException(status_code=500, detail=f"Claude result missing key: {k}")
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=502, detail="LLM response unusable: invalid_schema")
 
     mu = result.get("memory_unit") or {}
+    if isinstance(mu, dict) and isinstance(mu.get("metadata"), dict) and mu["metadata"].get("fallback"):
+        # No-key placeholder from diagnose_with_claude: not a diagnosis, never persisted (A-002).
+        raise HTTPException(status_code=503, detail="LLM unavailable: api_key_missing")
+
+    required = ["mistake_type", "root_cause", "corrected_reasoning", "one_example", "memory_unit"]
+    if any(k not in result for k in required) or not isinstance(mu, dict) or not all(
+        isinstance(result[k], str) for k in required[:4]
+    ):
+        raise HTTPException(status_code=502, detail="LLM response unusable: invalid_schema")
+
     summary = mu.get("summary", "") or ""
     metadata = mu.get("metadata", {})
     if not isinstance(metadata, dict):

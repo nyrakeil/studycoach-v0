@@ -11,7 +11,8 @@ if db_url.startswith("postgres://"):
 elif db_url.startswith("postgresql://"):
     db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
 
-engine = create_engine(db_url, pool_pre_ping=True)
+# hide_parameters: SQL errors and logs never include bound values (student text).
+engine = create_engine(db_url, pool_pre_ping=True, hide_parameters=True)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
