@@ -10,7 +10,7 @@ failing check does not take production down.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Optional
 
 PRODUCTION_ENVS = {"production", "prod"}
 _SUPABASE_URL = re.compile(r"^https://[a-z0-9-]+\.supabase\.co/?$")
@@ -63,3 +63,25 @@ def check_production_config(settings: Any) -> None:
     problems = production_problems(settings)
     if problems:
         raise RuntimeError("Refusing to start: production configuration problems: " + "; ".join(problems))
+
+
+# ---- Alembic guard (migrations/env.py) ---------------------------------------------------
+# Hosts that are never a disposable/dev database for this project. Matching is on the URL
+# text only; the URL is never printed.
+_HOSTED_DB = re.compile(r"supabase\.(co|com)|pooler\.|render\.com|neon\.tech|rds\.amazonaws", re.I)
+
+
+def migration_guard_problem(*, environment: str, url: str, command: str, confirmed: bool) -> Optional[str]:
+    """Why an online Alembic command must not run, or None.
+
+    Refused unless ALEMBIC_CONFIRM_PRODUCTION=yes: ENVIRONMENT is production/prod (same set as the
+    startup gate), or the database URL points at a hosted provider (e.g. a local .env that still
+    holds the production Supabase URL while ENVIRONMENT=development). `stamp` stays allowed: it
+    only writes alembic_version and is step one of the approved production path (S-047)."""
+    if confirmed or command == "stamp":
+        return None
+    if (environment or "").strip().lower() in PRODUCTION_ENVS:
+        return "ENVIRONMENT is production"
+    if _HOSTED_DB.search(url or ""):
+        return "the database URL points at a hosted database"
+    return None
