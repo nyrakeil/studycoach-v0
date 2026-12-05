@@ -61,7 +61,7 @@ Not covered by this single call: the tighter lite-mode budgets (tutor 260, drill
 
 | ID | Task | Owner | Pri | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
-| A-011 | Structured LLM service `app/llm`: `call_structured` (Pydantic, `output_config.format` JSON schema where supported, repair retry, `LLMError` kinds, data-block prompts). Decide on the SDK 1.x upgrade (D-003) | A | P0 | A-001, S-003 | Unit tests per error kind; no other module imports `anthropic` | Backlog |
+| A-011 | Structured LLM service `app/llm`: `call_structured` (Pydantic, `output_config.format` JSON schema where supported, repair retry, `LLMError` kinds, data-block prompts). Decide on the SDK 1.x upgrade (D-003) | A | P0 | A-001, S-003 | Unit tests per error kind; no other module imports `anthropic` | Done (`app/llm/`, `tests/llm/test_client.py`, D-026) |
 | A-012 | Auth: `get_current_user` (JWKS or HS256 per S-002, alg allowlist, `iss`/`aud`/`exp`/`sub`); `GET /api/v1/me` | A | P0 | S-002 | Tests: valid, expired, wrong `aud`, wrong `iss`, `alg=none`, HS/RS confusion, bad signature → 401 | Backlog |
 | A-013 | CORS allowlist `CORS_ALLOWED_ORIGINS` (+ optional preview regex) | A | P0 | — | Disallowed origin gets no ACAO header | Backlog |
 | A-014 | Frontend auth: password demo account sign-in, Bearer token in `lib/api.ts`, remove random-UUID demo mode | A | P0 | A-012 | Every v1 call sends the token; a signed-out user is redirected | Backlog |

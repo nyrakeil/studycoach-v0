@@ -204,7 +204,7 @@ class ConceptRef(BaseModel):
 DiagnosisStatus = Literal["confirmed", "low_confidence", "unclassified", "no_error"]
 ```
 
-### 4.2 LLM service — A (`app/llm/client.py`)
+### 4.2 LLM service — A (`app/llm/client.py`) — **implemented (A-011, D-026)**
 
 ```python
 T = TypeVar("T", bound=BaseModel)

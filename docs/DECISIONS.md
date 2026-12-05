@@ -18,7 +18,7 @@ One FastAPI service, one Next.js app, one Postgres. Orchestration is an explicit
 - The server-side refusal fallback is **not** implemented yet; refusals take the explicit error or fallback path.
 - *Alternatives:* `claude-sonnet-4-6` (accepts temperature, but retirement no sooner than 2027-02-17).
 
-**D-003 · 2026-12-05 · Open — Anthropic Python SDK version.**
+**D-003 · 2026-12-05 · Resolved by D-026 (stay on 0.34.2) — Anthropic Python SDK version.**
 - Stay on `anthropic==0.34.2` for the restore: it works through `extra_body`, and the wire tests prove it.
 - Decide in A-011 whether to upgrade to 1.x for typed `output_config` and `messages.parse`.
 - If upgraded:
@@ -171,6 +171,14 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Measure peak RSS of the whole backend process (`/proc/self/status` VmHWM, or `psutil`) across startup + model load, a 30-page PDF ingestion, and 20 query embeddings; also cold start and p50/p95 latencies.
 - Decision rule: local FastEmbed only if peak RSS ≤ **358 MB** and latencies are acceptable at 0.1 CPU; otherwise an external embedding API, chosen after a cost and compatibility check (free tier or negligible cost; any paid plan needs human approval).
 - Owner: B (B-003). A provides the container recipe and measures the app's baseline RSS without embeddings, so B knows the remaining budget.
+
+**D-026 · 2026-12-05 · Accepted — Resolves D-003: stay on `anthropic==0.34.2`; structured outputs through `extra_body` (A-011).**
+- `app/llm/client.call_structured` sends `output_config.format` (`json_schema`) through `extra_body`, merged with the profile's `effort`. The profile flag `structured_outputs` is true for every listed model (Anthropic docs, 2026-12-05); unknown models get the schema in the system prompt instead.
+- SDK 0.34.2 doesn't strip unsupported schema keywords, so `output_schema()` removes them (`minimum`/`maximum`, `minLength`/`maxLength`, `pattern`, `minItems`/`maxItems`, `default`, …) and sets `additionalProperties: false` on every object. Pydantic re-validates every constraint after the call.
+- Errors → `LLMError.kind`: 429 → `rate_limited`; connection, timeout, 5xx, 529 and other API statuses → `unavailable`; `refusal` → `refusal`; `max_tokens` → `truncated`; unparsable or invalid output after **one** repair turn → `invalid_output`. SDK retries (2) cover 429/5xx/connection; refusals and truncation are not retried.
+- The repair message lists field paths and messages only, never input values.
+- `app/llm` is the only package that imports `anthropic` (test-enforced); v0's `claude_json` gets its client from `app.llm.client.get_client`.
+- Upgrading to SDK 1.x stays optional (typed `output_config`, `messages.parse`). It would switch the API version to `2026-10-21`, which rejects `temperature` on every model.
 
 ## Open questions
 
