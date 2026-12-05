@@ -63,7 +63,8 @@ def _sha(answer: str) -> str:
     return hashlib.sha256(answer.encode("utf-8")).hexdigest()
 
 
-def _grade(a: Assessment, answer: str) -> GradeOutput:
+def _grade(a: Assessment, answer: str, call=None) -> GradeOutput:
+    """call: LLM port (defaults to ports.call_structured; the eval harness injects its own)."""
     blocks = [
         PromptBlock(kind="instruction", label="question", text=a.question),
         PromptBlock(kind="instruction", label="expected_answer", text=a.expected_answer),
@@ -74,7 +75,7 @@ def _grade(a: Assessment, answer: str) -> GradeOutput:
     if a.target_misconception_id:
         blocks.append(PromptBlock(kind="instruction", label="target_misconception", text=a.target_misconception_id))
     blocks.append(PromptBlock(kind="student_input", label="answer", text=answer))
-    g = ports.call_structured(task="assessment_grade", system=SYSTEM, blocks=blocks, output_model=GradeOutput,
+    g = (call or ports.call_structured)(task="assessment_grade", system=SYSTEM, blocks=blocks, output_model=GradeOutput,
                               max_tokens=MAX_TOKENS)
     rubric = {c.strip().casefold(): c for c in a.rubric}
     g.criteria_met = list(dict.fromkeys(rubric[c.strip().casefold()] for c in g.criteria_met

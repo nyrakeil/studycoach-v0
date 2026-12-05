@@ -229,6 +229,20 @@ Decision:
 - B's pages call the API through `components/knowledge/client.ts`. It sends the Supabase access token as a Bearer token and reads both the `{error:{...}}` and `{detail:{...}}` error shapes. Switch to A's `lib/api.ts` once it injects the token (A-012/A-030).
 - Nav entries are added in a marked B block in `components/Shell.tsx` (TEAM_WORKSPACE).
 
+**D-030 · 2026-12-06 · Provisional (S-040) — Evaluation harness rules and extension point for A.**
+- **Runner registry.** One runner per (dataset, config): `eval.runners.register_runner(dataset, [configs], fn)`. Pairs without a runner are written as `status: not_available`, never estimated.
+  - B registered: retrieval for the configs with retrieval (C1, C2, A1–A3; the result is config-independent because all of them use the same retriever); grading under C2 (a component evaluation); QA for C0/C1.
+  - A registers diagnosis, recurrence (simulated, labelled as such) and policy, plus QA for C2/A1–A4 through the orchestrator.
+- **Safety.**
+  - Without `--live` no LLM is called.
+  - `--split test` refuses any dataset whose `review_status` is not `reviewed`. `--allow-draft` marks results `draft: true`, and those must not be reported.
+  - A failed call counts toward `failure_rate` and is never scored as an answer.
+  - Token usage is read from the shared LLM service's per-call log line, so A's code is unchanged.
+- **QA correctness** is LLM-judged against the human reference answer and labelled `answer_correctness_llm_judged`. A human spot-checks a sample before reporting.
+- **C1 abstention.** Abstention on insufficient retrieval is deterministic: the LLM is not called.
+- **Grading gold.** Gold is the adjudicated `gold` field, or the unanimous label. Items that still need adjudication are counted and excluded. Human–human κ (S-043) is reported separately from LLM-vs-gold agreement.
+- **No fabricated data.** Results files are only written by the harness. The tests use temporary directories and fixture data, never `eval/results/`.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
