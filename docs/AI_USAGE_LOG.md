@@ -34,6 +34,7 @@ Rules:
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | A-012 Supabase ES256 auth + `GET /api/v1/me`; A-013 CORS allowlist; A-018 error envelope and request IDs | `app/core/*`, `app/api/v1/me.py`, `main.py`, `config.py`, `requirements.txt` (PyJWT, cryptography), `tests/core/` | Code and tests (AI-written) | Offline pytest by the AI (generated P-256 keys, mocked JWKS). No live token tested yet. Human review: **pending** | A-012/A-013/A-018 commit |
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | A-019 per-user sliding-window rate limiter | `app/core/ratelimit.py`, `config.py`, `tests/core/test_ratelimit.py` | Code and tests (AI-written) | Offline pytest by the AI. Human review: **pending** | A-019 commit |
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | A-016 diagnosis v1 (prompt, deterministic status mapping, taxonomy interface) | `app/intelligence/diagnosis.py`, `taxonomy.py`, `tests/intelligence/test_diagnosis.py` | Code, prompt text and tests (AI-written) | Offline pytest with the LLM stub; no live call yet. Human review: **pending** | A-016 commit |
+| 2026-12-05 | Claude Code (Claude Opus 5.5) | A-036 constrained-container memory baseline for the embedding decision | `backend/bench/`, `backend/.dockerignore`, D-025 | Script, Dockerfile and measurements (run by the AI locally in Docker) | Numbers measured by the AI; re-check by B in B-003. Human review: **pending** | A-036 commit |
 
 Earlier StudyCoach v0 work (before 2026-12-05): **not recorded here**. Developer A adds entries if AI tools were used, marked "reconstructed".
 

@@ -171,6 +171,11 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Measure peak RSS of the whole backend process (`/proc/self/status` VmHWM, or `psutil`) across startup + model load, a 30-page PDF ingestion, and 20 query embeddings; also cold start and p50/p95 latencies.
 - Decision rule: local FastEmbed only if peak RSS ≤ **358 MB** and latencies are acceptable at 0.1 CPU; otherwise an external embedding API, chosen after a cost and compatibility check (free tier or negligible cost; any paid plan needs human approval).
 - Owner: B (B-003). A provides the container recipe and measures the app's baseline RSS without embeddings, so B knows the remaining budget.
+- **Baseline measured (A-036, 2026-12-05):** `backend/bench/measure_rss.sh` (Docker, `--memory=512m --memory-swap=512m --cpus=0.1`, `python:3.12-slim`, current `feature/intelligence-engine` code, no DB connection, no embeddings).
+  - uvicorn after 60 requests (`/health`, `/openapi.json`, `/api/v1/me`): **VmHWM 89 MB**; cgroup peak 76 MB.
+  - All backend modules imported (incl. `anthropic`, `jwt`, `cryptography`, `alembic`): **peak RSS 89 MB**; imports take **≈14 s** at 0.1 CPU, i.e. cold start is CPU-bound.
+  - **Remaining budget for embeddings + ingestion ≈ 358 − 90 ≈ 268 MB** (before DB connections and PDF parsing, which B-003 measures as part of the full workload).
+  - Measured on an Apple-silicon Mac through Docker (arm64 image); Render runs x86-64, so expect small differences. Re-measure there if the result is near the threshold.
 
 **D-026 · 2026-12-05 · Accepted — Resolves D-003: stay on `anthropic==0.34.2`; structured outputs through `extra_body` (A-011).**
 - `app/llm/client.call_structured` sends `output_config.format` (`json_schema`) through `extra_body`, merged with the profile's `effort`. The profile flag `structured_outputs` is true for every listed model (Anthropic docs, 2026-12-05); unknown models get the schema in the system prompt instead.

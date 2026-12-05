@@ -96,6 +96,14 @@ alembic upgrade head --sql    # render SQL without connecting
 - New revision: `alembic revision -m "<name>" --rev-id 000N` with the pre-assigned ID and `down_revision` from [DATABASE_SCHEMA §6](DATABASE_SCHEMA.md#6-migration-ordering-and-ownership). Fill in the `Owner:` line.
 - **Production guard:** with `ENVIRONMENT=production`, `env.py` refuses everything except `alembic stamp` unless `ALEMBIC_CONFIRM_PRODUCTION=yes` is set. Production steps (backup, `stamp 0001`, `upgrade head`) need explicit approval (S-047).
 
+## 5a. Memory benchmark in the Render envelope (A-036, D-025)
+
+```bash
+cd backend && bash bench/measure_rss.sh
+```
+
+Builds `bench/Dockerfile` (benchmark only, never deployed) and runs the backend with `--memory=512m --memory-swap=512m --cpus=0.1`, the Render free instance's limits (D-024). Prints cold start, `VmHWM`/`VmRSS` of the server process and the cgroup peak. B-003 extends it with embedding and ingestion workloads. Budget: whole-backend peak ≤ **358 MB**. Never benchmark on the production service.
+
 ## 6. Seed data (after B-010)
 
 ```bash
