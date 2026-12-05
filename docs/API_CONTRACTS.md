@@ -189,7 +189,7 @@ AssessmentPublic = { "assessment_id": "uuid", "concept_id": "…", "target_misco
 
 ## 4. Shared internal service interfaces
 
-Python and Pydantic v2. Modules live in `backend/app/contracts/` (types) and the owning engine (functions). Every function takes an explicit `db: Session` where it touches the DB and **never commits** unless the docstring says it owns the transaction. Callers own transactions.
+Python and Pydantic v2. Modules live in `backend/app/contracts/` (types) and the owning engine (functions). **Implemented (S-003):** every type below exists in `app/contracts/` (B's files transcribed verbatim by A; B owns them). A's stubs are in `app/stubs/llm.py` and `app/stubs/intelligence.py`, with signatures checked against this section by `tests/test_contracts.py`. `app/intelligence/policy.select` is the real implementation (A-020). Every function takes an explicit `db: Session` where it touches the DB and **never commits** unless the docstring says it owns the transaction. Callers own transactions.
 
 ### 4.1 Common (A primary)
 

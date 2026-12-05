@@ -57,6 +57,8 @@ DB schema coordination, API contracts, shared Pydantic models, migration orderin
 | `backend/app/contracts/` *(new)*: `common.py` | A (P), B (S) | Shared Pydantic types |
 | `backend/app/contracts/llm.py`, `memory.py`, `diagnosis.py`, `orchestration.py`, `trace.py` | A | |
 | `backend/app/contracts/retrieval.py`, `knowledge.py`, `assessment.py`, `mastery.py` | B | |
+| `backend/app/stubs/llm.py`, `stubs/intelligence.py` | A | Stand-ins for A's §4 interfaces (S-003). Tests and local integration only; production code never imports `app.stubs` (test-enforced) |
+| `backend/app/stubs/knowledge.py`, `stubs/learning.py` *(new)* | B | Stand-ins for B's §4 interfaces |
 | `backend/app/db/models_memory.py`, `models_trace.py` *(new)* | A | |
 | `backend/app/db/models_knowledge.py`, `models_learning.py` *(new)* | B | `concepts`, `documents`, `chunks`, `assessments`, `mastery` |
 | `backend/app/api/v1/{me,learn,profile,traces}.py` *(new)* | A | |
