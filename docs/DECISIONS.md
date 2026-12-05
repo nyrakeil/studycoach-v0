@@ -189,6 +189,20 @@ Decision:
 - **Chunk size:** bge-small embeds at most 512 tokens and silently truncates the rest, so chunks target ~400 tokens (cap ~480, overlap ~80) instead of the blueprint's 500–800 (`app/knowledge/chunking.py`).
 - **Thresholds:** related pairs scored 0.61–0.73 and unrelated pairs 0.31–0.57, so the blueprint's 0.55 accepts unrelated text. Provisional defaults are τ₁ = 0.60 and τ₂ = 0.50 (`RETRIEVAL_TAU1`/`RETRIEVAL_TAU2`). Recalibrate on the retrieval dev split (B-004/S-042) before reporting.
 
+**D-027 · 2026-12-06 · Provisional (B-021/B-023) — Generation, grading and recommendation semantics.**
+- **Generation.** No item is generated from insufficient retrieval: the call is rejected before the LLM runs. The item must cite at least one *retrieved* chunk ID, otherwise `LLMError(invalid_output)` and nothing is stored. Concept and target misconception are checked deterministically before the call: active concept of the course; misconception namespaced under the concept and present in A's reviewed YAML. An MCQ needs exactly 4 distinct options, with `expected_answer` equal to one of them.
+- **Grading.** `criteria_met` keeps only criteria that exactly match the stored rubric (case and whitespace normalised). The LLM cannot add criteria.
+- **Observation from grading (D-024 #6).** Recorded only when the item has a target misconception and the verdict is not `correct`. Status:
+  - `confirmed` only if `misconception_evident` and confidence ≥ 0.7;
+  - otherwise `low_confidence`, which A's memory stores as unverified, never as evidence.
+  It goes through A's `record_observation` inside the same transaction. If memory raises, everything rolls back. Until A-017 merges the port writes nothing.
+- **Recommendation** (deterministic):
+  - not correct → `remediate`. Target: the same concept, or after **2 consecutive non-correct** answers on it, the weakest direct prerequisite (D-024 #8).
+  - correct and `mastered` → `advance` to the first successor whose direct prerequisites are all mastered (or `null`).
+  - otherwise → `practice_more`.
+- **Replay.** Verdict, score, feedback, criteria and mastery change are returned from storage. The recommendation is **recomputed**, so it can differ if mastery changed in between. That is acceptable, because the recommendation is advice and not evidence.
+- **FK to misconceptions.** `assessments.target_misconception_id` references A's table, so the taxonomy loader must have synced misconceptions before a targeted item is stored. That is already the case through `scripts/load_taxonomy.py` once A's table exists.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

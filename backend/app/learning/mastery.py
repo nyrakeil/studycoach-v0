@@ -51,7 +51,7 @@ def course_mastery(db: Session, *, user_id: UUID, course_id: str) -> list[Master
     return [_estimate(r.concept_id, r.p_mastery, r.n_observations, r.distinct_items) for r in rows]
 
 
-def _replayed(db: Session, user_id: UUID, ev: MasteryEvent) -> tuple[MasteryEstimate, MasteryEstimate]:
+def replay(db: Session, user_id: UUID, ev: MasteryEvent) -> tuple[MasteryEstimate, MasteryEstimate]:
     """Reconstruct (before, after) for an already applied submission."""
     upto = db.execute(
         select(func.count(), func.count(func.distinct(AssessmentSubmission.assessment_id)))
@@ -71,7 +71,7 @@ def apply_evidence(db: Session, *, user_id: UUID, concept_id: str, assessment_id
     existing = db.scalar(select(MasteryEvent).where(MasteryEvent.submission_id == submission_id,
                                                     MasteryEvent.user_id == user_id))
     if existing is not None:
-        return _replayed(db, user_id, existing)
+        return replay(db, user_id, existing)
 
     course_id = db.scalar(select(Concept.course_id).where(Concept.id == concept_id))
     if course_id is None:
