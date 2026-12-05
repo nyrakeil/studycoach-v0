@@ -1,0 +1,119 @@
+# backend/tests/test_eval_runners_a.py
+"""A's eval runners with fake configs/contexts; no LLM, no DB (the LLM stub stands in)."""
+import uuid
+from types import SimpleNamespace as NS
+
+import pytest
+
+from app.contracts.common import LLMError
+from app.contracts.retrieval import RetrievalResult, RetrievedChunk
+from app.intelligence import taxonomy
+from app.llm import client
+from app.stubs import llm as llm_stub
+from eval import runners_a as ra
+
+MIS = taxonomy.course_misconceptions("llm")[0]
+CHUNK = uuid.uuid4()
+RET = RetrievalResult(sufficient=True, reason="ok", top_score=0.8, chunks=[
+    RetrievedChunk(chunk_id=CHUNK, document_id=uuid.uuid4(), filename="f.pdf", page_start=1, page_end=1,
+                   score=0.8, text="t")])
+
+
+def cfg(name, retrieval=True, memory=True, taxonomy=True, orchestration=True):
+    return NS(name=name, retrieval=retrieval, memory=memory, taxonomy=taxonomy, orchestration=orchestration)
+
+
+DS = NS(course_id="llm", kind="x")
+
+
+@pytest.fixture
+def stub_llm(monkeypatch):
+    llm_stub.reset()
+    monkeypatch.setattr(client, "call_structured", llm_stub.call_structured)
+    yield
+    llm_stub.reset()
+
+
+def _diag_items():
+    return [
+        {"id": "d1", "split": "dev", "question": "q", "student_answer": "a",
+         "labels": {"A": MIS.misconception_id, "B": MIS.misconception_id}},
+        {"id": "d2", "split": "dev", "question": "q", "student_answer": "a", "labels": {"A": "none", "B": "none"}},
+        {"id": "d3", "split": "dev", "question": "q", "student_answer": "a", "labels": {"A": "other", "B": "none"}},
+    ]
+
+
+def test_diagnosis_metrics_and_false_confirmation(stub_llm):
+    llm_stub.register("diagnosis", {"verdict": "misconception", "concept_id": MIS.concept_id,
+                                    "misconception_id": MIS.misconception_id, "confidence": 0.9,
+                                    "rationale": "r", "evidence_chunk_ids": [str(CHUNK)]})
+    ctx = NS(db=None, retrieve=lambda q: RET)
+    out = ra.run_diagnosis(DS, _diag_items(), cfg("C2"), ctx)
+    m = out["metrics"]
+    assert m["accuracy"]["value"] == 0.5 and m["confirmed_precision"]["value"] == 0.5
+    assert m["false_confirmation_rate"] == 1.0          # d2 gold "none" was confirmed: the safety metric
+    assert m["needs_adjudication"] == 1 and m["failure_rate"] == 0.0
+
+
+def test_diagnosis_failures_are_not_scored(stub_llm):
+    llm_stub.fail("diagnosis", "unavailable")
+    out = ra.run_diagnosis(DS, _diag_items(), cfg("C2"), NS(db=None, retrieve=lambda q: RET))
+    assert out["metrics"]["failure_rate"] == 1.0 and out["metrics"]["accuracy"]["n"] == 0
+    assert all(r["pred"] is None and r["error"] == "llm_unavailable" for r in out["records"])
+
+
+def test_a4_without_retrieval_never_confirms(stub_llm):
+    llm_stub.register("diagnosis", {"verdict": "misconception", "concept_id": MIS.concept_id,
+                                    "misconception_id": MIS.misconception_id, "confidence": 0.95,
+                                    "rationale": "r", "evidence_chunk_ids": [str(CHUNK)]})
+    out = ra.run_diagnosis(DS, _diag_items()[:1], cfg("A4", retrieval=False), NS(db=None))
+    assert out["records"][0]["status"] == "low_confidence"  # no retrieved evidence (D-044)
+
+
+def test_diagnosis_not_applicable_without_taxonomy_or_retriever():
+    with pytest.raises(ra.NotApplicable):
+        ra.run_diagnosis(DS, [], cfg("A2", taxonomy=False), NS(db=None))
+    with pytest.raises(ra.NotApplicable):
+        ra.run_diagnosis(DS, [], cfg("C2"), NS(db=None))
+
+
+REC = [{"id": "s1", "split": "dev", "learner": "sim-1", "steps": [
+    {"misconception_id": MIS.misconception_id, "concept_id": MIS.concept_id},
+    {"misconception_id": MIS.misconception_id, "concept_id": MIS.concept_id},
+    {"misconception_id": MIS.misconception_id, "concept_id": MIS.concept_id}]}]
+
+
+def test_recurrence_memory_vs_no_memory():
+    with_mem = ra.run_recurrence(DS, REC, cfg("C2"), NS())
+    no_mem = ra.run_recurrence(DS, REC, cfg("A1", memory=False), NS())
+    no_orch = ra.run_recurrence(DS, REC, cfg("A3", orchestration=False), NS())
+    assert with_mem["simulated"] is True
+    assert with_mem["metrics"]["recurrence_detected_rate"] == 1.0
+    assert with_mem["metrics"]["targeted_on_repeat_rate"] == 1.0
+    assert with_mem["metrics"]["targeted_on_first_rate"] == 0.0
+    assert no_mem["metrics"]["recurrence_detected_rate"] == 0.0
+    assert no_mem["metrics"]["targeted_on_repeat_rate"] == 0.0
+    assert no_orch["metrics"]["targeted_on_repeat_rate"] == 0.0
+
+
+POL = [
+    {"id": "p1", "split": "dev", "signals": {"failure": False, "grounding_sufficient": False},
+     "gold_intervention": "ungrounded"},
+    {"id": "p2", "split": "dev", "signals": {"failure": True, "grounding_sufficient": True},
+     "gold_intervention": "error"},
+]
+
+
+def test_policy_accuracy_and_a3_baseline():
+    full = ra.run_policy(DS, POL, cfg("C2"), NS())
+    a3 = ra.run_policy(DS, POL, cfg("A3", orchestration=False), NS())
+    assert full["metrics"]["accuracy"]["value"] == 1.0
+    assert a3["metrics"]["accuracy"]["value"] == 0.0
+    assert a3["metrics"]["confusion_gold_by_pred"]["ungrounded"] == {"explain_and_check": 1}
+
+
+def test_register_uses_b_registry_shape():
+    seen = []
+    ra.register(lambda ds, configs, fn: seen.append((ds, tuple(configs), fn.__name__)))
+    assert ("diagnosis", ("C2", "A1", "A3", "A4"), "run_diagnosis") in seen
+    assert {s[0] for s in seen} == {"diagnosis", "recurrence", "policy"}

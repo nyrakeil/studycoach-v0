@@ -269,6 +269,15 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Transaction boundaries for the wired endpoint (replaces "run_learn owns one transaction", D-029): (1) claim, commit; (2) retrieval and learner-state reads, then end the transaction **before** each LLM call, so no connection is held idle in a transaction during model calls; (3) one write transaction for attempt fields + observation/stats + trace + stored response, commit; (4) assessment generation in its own transaction (savepoint today, D-044), and the stored response updated after it. On failure: rollback, mark the attempt `failed` (retryable), write the failed trace.
 - Verified on Postgres with the assembled chain (`PENDING_CHAIN_DIR`): one winner for 8 concurrent claims and for 5 concurrent reclaims; keys per user; lease expiry; hash mismatch refused.
 
+**D-048 · 2026-12-06 · Provisional (A); registration at merge needs B's 👍 — A's evaluation runners and LLM usage records.**
+- `backend/eval/runners_a.py` implements B's runner signature `(ds, items, cfg, ctx) -> {records, metrics}` and registers through `register(register_runner)` after the merge:
+  - **diagnosis** (C2, A1, A3, A4): accuracy, confirmed precision, coverage on taxonomy items, **false-confirmation rate** (confirmed when gold is `none`/`other`), abstention rate, human–human κ, items needing adjudication, failure rate. Memory and orchestration don't change a single diagnosis, so C2/A1/A3 are config-independent. **A4 cannot confirm anything** under D-044 (no retrieved evidence); that is reported, not adjusted. **A2 (no taxonomy) is not registered**: free-text labels have no ID-level prediction to score, so it stays `not_available`.
+  - **recurrence** (all ablations): **simulated** learners with oracle diagnoses, measuring memory + policy only; labelled `simulated: true`.
+  - **policy** (all ablations): accuracy and confusion against gold interventions; A3 uses the fixed "explain and assess" baseline.
+  - **QA through the orchestrator (C2, A1–A4)** is registered only once `POST /api/v1/learn` is wired after the merge (INTEGRATION_PLAN §4).
+- Dataset kinds `diagnosis`, `recurrence` and `policy` need entries in B's `eval/datasets.REQUIRED` (`runners_a.A_REQUIRED`), appended in A's secondary section at merge.
+- **Usage accounting:** `call_structured` now also emits one record per API response on the `app.llm.usage` logger, with a structured `record.llm_usage` (task, model, attempt, stop_reason, input/output tokens, latency). B's harness `TokenCounter` currently parses the old `claude_json` log line, so after the merge every run through `call_structured` would report **zero tokens**. At merge it switches to `app.llm.usage` (INTEGRATION_PLAN §1, `eval/harness.py`).
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

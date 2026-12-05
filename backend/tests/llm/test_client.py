@@ -170,3 +170,21 @@ def test_only_app_llm_imports_anthropic():
                  if "llm" not in p.relative_to(app_dir).parts[:1]
                  and ("import anthropic" in p.read_text(encoding="utf-8") or "from anthropic" in p.read_text(encoding="utf-8"))]
     assert offenders == []
+
+
+def test_usage_record_emitted_per_response(mock_api, caplog):
+    """D-048: evaluation/cost tooling reads record.llm_usage from the app.llm.usage logger."""
+    import logging
+    from pydantic import BaseModel as _BM
+
+    class _Out(_BM):
+        x: int
+
+    mock_api.respond(text='{"x": 1}')
+    with caplog.at_level(logging.INFO, logger="app.llm.usage"):
+        client.call_structured(task="t_usage", system="s", blocks=[], output_model=_Out, max_tokens=50)
+    recs = [r for r in caplog.records if r.name == "app.llm.usage"]
+    assert len(recs) == 1
+    u = recs[0].llm_usage
+    assert u["task"] == "t_usage" and u["input_tokens"] == 100 and u["output_tokens"] == 50
+    assert u["stop_reason"] == "end_turn" and u["attempt"] == 0 and isinstance(u["latency_ms"], int)

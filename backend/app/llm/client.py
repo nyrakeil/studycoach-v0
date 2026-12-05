@@ -32,6 +32,9 @@ from app.llm.models import build_request_params, get_model_profile, resolve_mode
 from app.llm.prompts import render_blocks, system_prompt
 
 logger = logging.getLogger(__name__)
+# One structured record per API response, for evaluation and cost accounting (D-048).
+# Consumers read record.llm_usage; the message text is not a parsing contract.
+usage_logger = logging.getLogger("app.llm.usage")
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -146,6 +149,11 @@ def call_structured(*, task: str, system: str, blocks: list[PromptBlock],
                     task, getattr(msg, "model", model_id), attempt, stop,
                     getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
                     int((time.perf_counter() - t0) * 1000))
+
+        usage_logger.info("llm usage task=%s", task, extra={"llm_usage": {
+            "task": task, "model": getattr(msg, "model", model_id), "attempt": attempt, "stop_reason": stop,
+            "input_tokens": getattr(usage, "input_tokens", None), "output_tokens": getattr(usage, "output_tokens", None),
+            "latency_ms": int((time.perf_counter() - t0) * 1000)}})
 
         if stop == "refusal":
             raise LLMError("refusal", "model declined the request")
