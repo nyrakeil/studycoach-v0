@@ -95,3 +95,41 @@ def load_misconceptions(course_id: str, *, include_deprecated: bool = False) -> 
         for m in data["misconceptions"]
         if include_deprecated or m["status"] == "active"
     ]
+
+
+# ---- §4.5 interface (YAML-backed until migration 0003 / A-015 adds the DB tables) ----
+
+_CACHE: dict[str, list[MisconceptionRef]] = {}
+
+
+def course_misconceptions(course_id: str) -> list[MisconceptionRef]:
+    """Active misconceptions for a course, loaded once per process from the reviewed YAML."""
+    if course_id not in _CACHE:
+        try:
+            _CACHE[course_id] = load_misconceptions(course_id)
+        except FileNotFoundError:
+            _CACHE[course_id] = []
+    return _CACHE[course_id]
+
+
+def candidates(db: Any, *, course_id: str, concept_ids: list[str]) -> list[MisconceptionRef]:
+    """Misconceptions of `course_id`, optionally narrowed to `concept_ids` (empty = all).
+    `db` is unused until the taxonomy lives in the database (A-015/B-010)."""
+    if not is_course_id(course_id):
+        return []
+    items = course_misconceptions(course_id)
+    if concept_ids:
+        wanted = set(concept_ids)
+        items = [m for m in items if m.concept_id in wanted]
+    return list(items)
+
+
+def validate(db: Any, *, concept_id: str, misconception_id: Optional[str]) -> bool:
+    """True if the IDs exist in the reviewed taxonomy and belong together (same course)."""
+    if not is_taxonomy_id(concept_id):
+        return False
+    course = concept_id.split(".", 1)[0]
+    items = course_misconceptions(course)
+    if misconception_id is None:
+        return any(m.concept_id == concept_id for m in items)
+    return any(m.misconception_id == misconception_id and m.concept_id == concept_id for m in items)

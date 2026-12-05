@@ -186,6 +186,16 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - **Errors:** handlers are path-aware. `/api/v1/*` gets the envelope; v0 keeps `{"detail"}`. v0 validation errors no longer echo submitted values either.
 - **Request IDs:** a pure ASGI middleware echoes a well-formed `X-Request-ID` (`[A-Za-z0-9._-]{1,64}`) or generates a UUID.
 
+**D-028 · 2026-12-05 · Accepted (threshold provisional) — Diagnosis status rules (A-016).**
+- The model returns `verdict ∈ {correct, misconception, other_error, unclear}`, IDs, a self-reported confidence and evidence chunk IDs. Code decides the status:
+  - `correct` → `no_error`; `unclear` → `low_confidence`.
+  - `misconception` with an ID from the course's reviewed taxonomy, a matching concept, and confidence ≥ **0.7** → `confirmed`; below 0.7 → `low_confidence`.
+  - `other_error`, or any unknown, foreign-course or concept-mismatched ID → `unclassified`, whatever the confidence.
+- Evidence chunk IDs not in the retrieval result are dropped.
+- The confidence is the model's own and **uncalibrated**; 0.7 is a prototype value to evaluate in S-041 (diagnosis dataset), not a tuned threshold.
+- No answer → `no_error` without an LLM call. LLM failures raise `LLMError`, and the caller writes nothing.
+- The taxonomy comes from the YAML through `taxonomy.candidates`/`validate` until migrations 0002/0003 put it in the database; the signatures already take `db`.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
