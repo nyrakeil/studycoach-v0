@@ -3,7 +3,7 @@
 Owner: A (drafted on A's branch; B reviews and edits their own parts). Status: **proposal**.
 Nothing here has been executed on B's branch, `develop`, `main` or any production system.
 
-Snapshot used: A `a269aac` (+ this doc), B `58c12d6` (S-040). Re-run the commands in §9 before executing,
+Snapshot used: A `8e5705d` (+ readiness fixes), B `58c12d6` (S-040), `develop` `a027032`, `main` `87fe8a2`. Re-run the commands in §9 before executing,
 because both branches keep moving.
 
 Contents: [1. Order](#1-merge-order-and-mechanics) · [2. Conflicts](#2-the-nine-conflicting-files) ·
@@ -17,16 +17,27 @@ Contents: [1. Order](#1-merge-order-and-mechanics) · [2. Conflicts](#2-the-nine
 
 ## 1. Merge order and mechanics
 
-| Step | What | Who | Gate |
-|---|---|---|---|
-| 0 | B renumbers B's decisions (§4) **on B's branch** | B | Human picks which side renumbers (§10) |
-| 1 | PR #2 (A) → `develop` | A | Human approval; CI green |
-| 2 | B merges `origin/develop` into B's branch, resolves the 9 files with §2 | B (A pairs on A's files) | Both 👍 on the resolution |
-| 3 | B's PR → `develop` | B | Human approval; CI green; §2 regression tests |
-| 4 | Migration PR: pending 0003–0006 → `versions/` (§5.1) | A+B | S-004 sign-off by **both** (§7) |
-| 5 | Wiring PR: learn endpoint, real mastery provider, eval registration, regenerated types (§5.3–5.8) | A (B reviews) | Postgres E2E green |
+**Human-approved 2026-12-06:**
+- the merge order: A first, B second;
+- renumbering B's D-024…D-030 to D-031…D-037, subject to the collision check (done, §4) and **B's agreement (pending)**;
+- FastEmbed stays provisional (D-049);
+- A's auth, limiter, error envelope and generated API contracts are the integration standard (§3).
 
-Step 1 before 3 is a proposal, not a requirement: whichever goes first, the second resolves the conflicts.
+Nothing below is executed without the approval named in its row.
+
+| Step | What | Who acts | Approval needed before acting |
+|---|---|---|---|
+| 1 | B agrees to the renumbering map (§4) in PR #3 or PR #2 | B | **B** |
+| 2 | Merge PR #2 (A) → `develop` (merge commit, no squash/rebase) | Human / A | **Human: explicit merge approval**; CI green on the head SHA |
+| 3 | B renumbers D-024…D-030 → D-031…D-037 **on B's branch** (one commit, §4 script, grep check) | B | **B** (A never edits B's branch) |
+| 4 | B merges `origin/develop` into B's branch and resolves the 9 files with §2, plus the §2.10 follow-ups in B's files: `pg_engine` guard, UTF-8 in `bench_embeddings.py`, limiter switch, TokenCounter, 55432 | B (A pairs on A's files) | **B** for B's files; **A** for A's files (`main.py` A block, `.env.example` A lines, DECISIONS/TASK_BOARD A rows) |
+| 5 | A appends the reference updates on A's side (`errors.py`, `config.py`, `runners_a.py`, D-042 body → D-035/D-037) in a small PR to `develop` | A | A; B reviews |
+| 6 | Merge B's PR #3 → `develop` | Human / B | **Human: explicit merge approval**; CI green; §2 regression tests |
+| 7 | Migration PR: pending 0003–0006 → `versions/`; remove `b_pending_schema`; the 14 DB tests that CI skips today start running in CI (§5.2) | A+B | **S-004 sign-off by both A and B** (§7) |
+| 8 | Wiring PR: learn endpoint with the D-047 fence, real mastery provider, eval registration, regenerated types (§5.3–5.8) | A (B reviews) | B's review; CI incl. Postgres E2E |
+| 9 | Integrated memory/CPU benchmark (§8.1), local Docker only | B (A provides image) | None (no production); a FastEmbed final decision needs human approval |
+| 10 | Production (S-047): backup → `stamp 0001` → `upgrade head`; Render env; `develop` → `main` | Human | **Human, each step separately** |
+
 No rebase or force-push on either branch (CLAUDE.md). Nothing goes to `main` without explicit approval.
 
 ## 2. The nine conflicting files
@@ -128,7 +139,7 @@ Horizontal scaling would need a shared store. That is not in scope.
 
 **Collision:** both branches define D-024…D-030 with different content. A's new decisions already start at D-040 (the D-040 note in DECISIONS.md).
 
-**Proposal (needs a human decision, §10):** B's seven move into the free gap **D-031…D-037**.
+**Approved by the human 2026-12-06, pending B's agreement:** B's seven move into the free gap **D-031…D-037**. Collision check (2026-12-06, `git grep -nE 'D-03[1-9]'` on A `8e5705d`, B `58c12d6`, `develop` `a027032`, `main` `87fe8a2`): no decision is defined with any of D-031…D-039 anywhere. The only matches are this plan's own proposal text on A. B's branch also has no D-04x/D-05x, so there is no clash with A's D-040…D-049. **Re-run the check right before B's renumbering commit.**
 A's IDs are referenced from shipped docs (BLUEPRINT, DEVELOPMENT, API_CONTRACTS) and from A's later decisions D-040…D-049.
 The renumbering is done by B on B's branch before the merge. Then no file ever contains two meanings of one ID.
 
@@ -206,6 +217,7 @@ This runs on B's branch, where every match is B's own. **Never run it on a merge
   2. `request_hash(body)`.
   3. `claim()`. If the claim is lost, `read()` the row, then `decide()`, then replay, 409 `idempotency_conflict`, 409 `request_in_progress` + `Retry-After`, or `reclaim()`.
 - The memory write is keyed on `(source_type='attempt', source_id=attempt_id)`, so a reclaimed attempt cannot double-count.
+- **Fence the terminal write** (D-047 amendment). The 180 s lease is shorter than the worst-case pipeline (≈6 min per LLM task), so a slow live request can be reclaimed. The final `UPDATE` must include `WHERE attempt_count = :mine AND status = 'in_progress'`; on 0 rows, discard the result and replay the winner's. **Test:** two workers, one reclaimed mid-flight; only one terminal write and one observation.
 - B's submissions keep their own key handling (B-023). Both use the same 409 codes.
 
 ### 5.5 Real mastery provider
@@ -240,11 +252,24 @@ This runs on B's branch, where every match is B's own. **Never run it on a merge
    - **Test:** a harness run over the LLM stub counts non-zero tokens.
 4. `RunContext` gains an optional `retrieve` (B's `retrieve` bound to the eval user and course). Without it, A's diagnosis runner raises `NotApplicable` for configs with retrieval. It never guesses.
 5. **QA through the orchestrator (C2, A1–A4)** is registered only after §5.7. Until then those cells are `not_available`.
-6. **Methodology flags for the humans (not adjusted in code):**
-   - A4 can never confirm under D-044 (no evidence without retrieval).
-   - A2 diagnosis is not applicable.
-   - Recurrence is **simulated** with oracle diagnoses.
-   - The results files must say so.
+6. **Methodology (D-048 amendment; reported, never adjusted to look better):**
+
+   | Metric | Measures | C2 / A1 / A3 | A4 (no retrieval) | A2 (no taxonomy) |
+   |---|---|---|---|---|
+   | `raw_label_accuracy` | Diagnostic ability: model label **before** the confirmation gate vs gold | reported | reported, **the only A4-vs-C2 comparison** | not comparable |
+   | `confirmed_precision` | Evidence-grounded confirmations that match gold | reported | `not_comparable` (structural) | not comparable |
+   | `coverage_on_taxonomy_items` | In-taxonomy gold items that end up confirmed | reported | `not_comparable` | not comparable |
+   | `false_confirmation_rate` | Confirmed although gold is `none`/`other` (safety) | reported | `not_comparable` | not comparable |
+   | `unsupported_confirmation_rate` | Confirmed without a retrieved evidence chunk (integrity: 0 by construction, D-044) | reported | `not_comparable` | not comparable |
+   | `abstention_rate`, `decision_accuracy` | Final claim; abstentions are not counted correct | reported | `not_comparable` | not comparable |
+
+   - **A4 cannot confirm by construction** (D-044 requires a retrieved evidence chunk). Its zero confirmations are a property of the gate, **not independent evidence of weaker diagnosis**. Report writing must say so.
+   - **A2:** investigated. Without the taxonomy the model returns free-text labels, and no validated mapping to reference IDs exists:
+     - string or alias matching is unreliable;
+     - an LLM mapper given the taxonomy would re-introduce the ablated component.
+     A2 diagnosis is therefore **not comparable** (`NotApplicable`, reported as `not_available` with that reason). A2 can still be reported on recurrence and policy.
+   - **Recurrence is a simulation:** scripted learners with oracle diagnoses. Every result carries `simulated: true` and `evidence_type` "SIMULATION … NOT evidence of real student learning outcomes". It measures whether memory and policy react to repeats, nothing about learning.
+   - C2, A1 and A3 give identical diagnosis numbers (memory and orchestration do not change a single diagnosis). Report them once, with that note.
 
 ## 7. S-004 joint schema review checklist
 Sign-off requires **both** developers' 👍 in one PR comment. Neither 👍 is implied by the other's commits.
@@ -260,7 +285,15 @@ Sign-off requires **both** developers' 👍 in one PR comment. Neither 👍 is i
 | 7 | B's D-025 (→ D-032) schema notes: each one accepted, rejected or deferred, with the reason | A answers, B confirms | D-032 updated |
 | 8 | `vector(384)` + `embedding_model`/`embedding_dim` NOT NULL; extension in `extensions` schema when present | A 👍 | B's 0004 tests |
 | 9 | Downgrades are complete and never run on production | A+B | Tests run only behind `require_disposable_db` |
-| 10 | Production path: backup → `stamp 0001` → `upgrade head`, from a developer machine, with explicit approval (S-047) | Human | — |
+| 10 | Production path: backup → `stamp 0001` → `upgrade head`, from a developer machine, with explicit approval (S-047) | Human | Alembic guard refuses `upgrade`/`downgrade` when `ENVIRONMENT` is production/prod **or** the URL is a hosted provider, unless `ALEMBIC_CONFIRM_PRODUCTION=yes` (D-042 amendment, `test_migration_guard.py`) |
+| 11 | `0001` matches the production v0 columns before `stamp 0001` (open S-002 assumption) | A (human runs a read-only column query) | Column list from the production SQL Editor compared with 0001; no data read |
+| 12 | Pending migrations are not in Alembic's search path: `alembic.ini` uses only `migrations/versions` (0001 today); `pending/` is loaded only through `PENDING_CHAIN_DIR` in tests | A+B | `ls migrations/versions`; the 14 CI-skipped tests |
+
+**Pre-sign-off evidence (A, 2026-12-06, local disposable DB only):**
+- the chain assembled read-only from both branches (files byte-identical to A `8e5705d+` pending and B `58c12d6`) gives 400 passed, 0 skipped with `TEST_DATABASE_URL` + `PENDING_CHAIN_DIR`;
+- in CI the same 14 DB tests skip (no 0003 in `versions/`) until step 7 of §1.
+
+Neither result is a sign-off.
 
 ## 8. Review of B-003: FastEmbed memory and PDF ingestion
 Inputs: B's `eval/results/b003_*.json` + README, B's D-026 (→ D-033), A's D-025 baseline. Nothing was re-run for this review.
@@ -301,14 +334,15 @@ git grep -nE 'D-0(2[4-9]|30)' origin/feature/learning-engine -- . ':!docs/DECISI
 `merge-tree` writes only objects. It changes no branch or working tree.
 
 ## 10. Decisions that need human approval
-1. **Which side renumbers decisions** (proposal: B's D-024…D-030 → D-031…D-037, §4), and the merge order (§1).
-2. **Merging PR #2** into `develop`, and later B's PR.
-3. **S-004 schema sign-off by both developers** (§7), including 0003's idempotency columns replacing `request_id` (B's 👍).
-4. **FastEmbed** (D-049): stays provisional until the integrated benchmark (§8.1) passes. The hybrid fallback needs approval for every production-DB write from a developer machine.
-5. **Evaluation methodology**: report A4 = "cannot confirm" and A2 = "not applicable", and label recurrence as simulated (§6).
-6. **Production**, each step separately (S-047):
-   - DB backup, then `stamp 0001`, then `upgrade head` from a developer machine;
-   - Render env `ENVIRONMENT=production` with valid CORS and `SUPABASE_URL` (the config gate refuses to start otherwise);
-   - deploying backend and frontend together (v0 routes now require a token, so an old frontend would get 401s);
-   - `develop` → `main`.
-7. **Vercel housekeeping**: the failed `studycoach-v0-djxq` project is left untouched until a human decides.
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | Merge order (A first, B second) | **Approved 2026-12-06** |
+| 2 | B's D-024…D-030 → D-031…D-037 | **Approved 2026-12-06**; collision check passed. **Waiting for B's agreement** |
+| 3 | Shared auth, limiter, envelope and generated contracts as the integration standard | **Approved 2026-12-06** |
+| 4 | FastEmbed stays provisional until the integrated backend passes the benchmark (§8.1) | **Approved 2026-12-06**. The final choice needs a new approval; hybrid-fallback production writes need approval each time |
+| 5 | Merging PR #2, then B's PR #3 | **Pending**: explicit approval per PR |
+| 6 | S-004 schema sign-off (§7), including 0003's idempotency columns | **Pending**: A and B; neither is implied |
+| 7 | Evaluation methodology (§6 item 6) | **Pending human review** |
+| 8 | Production (S-047): backup → `stamp 0001` → `upgrade head`; Render `ENVIRONMENT=production` + CORS + `SUPABASE_URL`; backend and frontend together; `develop` → `main` | **Pending**: each step separately |
+| 9 | Failed Vercel project `studycoach-v0-djxq` | **Pending**: left untouched |
