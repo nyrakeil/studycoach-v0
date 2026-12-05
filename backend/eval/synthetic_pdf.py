@@ -47,7 +47,7 @@ def page_text(page_no: int, words_per_page: int, rng: random.Random) -> str:
 
 
 def _escape(line: str) -> str:
-    return line.replace("\\", "\\\\").replace("(", "\(").replace(")", "\)")
+    return line.replace("\\", "\\\\").replace("(", r"\(").replace(")", r"\)")
 
 
 def make_pdf_from_pages(pages: list[str], *, font_size: int = 9) -> bytes:

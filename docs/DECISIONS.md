@@ -165,13 +165,37 @@ B implements DATABASE_SCHEMA §2.1, §2.3 and §2.4 **as written**. Proposed ref
 - `mastery_events`: add `assessment_id` so `distinct_items` can be rebuilt from events alone (today it lives only in `mastery_states`).
 - Revision order unchanged. The blocker is the 0003 dependency (D-024 #1).
 
+**D-026 · 2026-12-06 · Provisional (B-003; resolves D-007 pending confirmation on Render) — Local FastEmbed `bge-small-en-v1.5`, batch size 1; chunks ≤ ~480 tokens; provisional τ₁/τ₂ = 0.60/0.50.**
+Benchmark: `backend/eval/bench/` (reproducible Docker image, model cached at build time, runtime offline). Results: `backend/eval/results/b003_embeddings_*.json` and the README next to them. These are emulated Render free-tier limits (512 MB without swap, 0.1 CPU) on a developer machine, n=1 per configuration. **They are not yet measured on Render**; Developer B confirms on a throwaway free service.
+
+| Rule (from D-007 / B-003) | Result at 512 MB / 0.1 CPU | Verdict |
+|---|---|---|
+| Peak RSS ≤ ~360 MB (≈70% of 512) | batch 8: **493 MB** (fails, near OOM); **batch 1: 277 MB** | Pass with batch 1 |
+| Query latency acceptable | batch 1: p50 0.10 s, p95 0.20 s (n=30) | Pass |
+| Cold start | 10.8 s (import 7–9 s, load ~2.5 s, first query 0.2 s) | Acceptable with lazy load; see below |
+| 50-page PDF ingestion | 244 s at batch 1 (0.34 chunks/s; 27 s at 1 CPU) | Slow but asynchronous |
+
+Decision:
+- Keep **local FastEmbed** on Render with `EMBEDDING_BATCH_SIZE=1` and `EMBEDDING_THREADS=1` (defaults). The model is downloaded in the **build** step into `EMBEDDING_CACHE_DIR`, so the runtime never downloads.
+- Consequences:
+  - Ingestion is a background task and the document shows `processing` for about 4 minutes per 50 pages. While it runs, it shares the 0.1 CPU with requests, so other endpoints slow down.
+  - For the demo, upload the course PDFs well before presenting.
+  - The model loads lazily on the first embedding call: about 11 s extra on the first retrieval after each Render cold boot.
+- **Hybrid fallback** if the Render confirmation shows higher memory or unacceptable latency: keep query embedding on Render (252 MB, p95 0.20 s) and compute ingestion embeddings off-Render with the same model. Vectors are compatible because `embedding_model` is identical. That needs a CLI ingestion path (not built yet), and writing to the production DB with it needs approval each time.
+- **Free-tier APIs: not viable as the primary path.**
+  - Hugging Face Inference Providers give free users about $0.10 of credits per month.
+  - Voyage's current free tier appears to cover only its newer model series, and its dimensions (256–2048) would change the `vector(384)` column. Pricing is [U] and must be re-checked before any switch.
+  - No paid infrastructure is used.
+- **Chunk size:** bge-small embeds at most 512 tokens and silently truncates the rest, so chunks target ~400 tokens (cap ~480, overlap ~80) instead of the blueprint's 500–800 (`app/knowledge/chunking.py`).
+- **Thresholds:** related pairs scored 0.61–0.73 and unrelated pairs 0.31–0.57, so the blueprint's 0.55 accepts unrelated text. Provisional defaults are τ₁ = 0.60 and τ₂ = 0.50 (`RETRIEVAL_TAU1`/`RETRIEVAL_TAU2`). Recalibrate on the retrieval dev split (B-004/S-042) before reporting.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
 |---|---|---|---|
 | Q1 | ~~Which JWT signing mode does the Supabase project use?~~ **Resolved (D-022): JWKS, ES256** | A (S-002) | Done |
 | Q2 | Which role does `DATABASE_URL` use; does it bypass RLS; is RLS on for the v0 tables? **Partly resolved (D-022):** RLS effectively on for anon reads; backend role inferred to bypass. Direct role query pending | A (S-002) + human | Dec 6 |
-| Q3 | Render plan and RAM; is pgvector available on the Supabase project? | A (S-002) → B (B-003) | Dec 6 |
+| Q3 | Render plan and RAM; is pgvector available on the Supabase project? **B-003 part (D-026):** benchmarked under emulated free-tier limits (512 MB / 0.1 CPU); confirmation on Render and pgvector availability still pending | A (S-002) → B (B-003) | Dec 6 |
 | Q4 | Dev database: local Docker Postgres + pgvector, or a free second Supabase project? | A+B (S-005) | Dec 6 |
 | Q5 | When grounding is insufficient: refuse, or give a general explanation clearly labelled "not from your materials"? MVP: label it and skip the assessment | A | Dec 8 |
 | Q6 | ~~Does `partially_correct` count as incorrect in BKT (current choice) or as fractional evidence?~~ **Resolved (D-024 #7): incorrect for the MVP** | B | Done |
