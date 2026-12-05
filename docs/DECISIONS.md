@@ -1,0 +1,112 @@
+# Decision log
+
+Append-only. Format: ID, date, status (**Accepted / Provisional / Open / Superseded**), decision, rationale, alternatives. Either developer may add entries. To change a decision, add a new entry that supersedes the old one.
+
+---
+
+**D-001 · 2026-12-05 · Accepted — Modular monolith, no agent framework.**
+One FastAPI service, one Next.js app, one Postgres. Orchestration is an explicit Python state machine.
+*Rationale:* two developers and 8 days; explicit code is easier to test, trace and evaluate.
+*Alternatives:* LangGraph or LangChain agents (extra abstraction and dependencies, harder to trace deterministically); microservices (operational overhead).
+
+**D-002 · 2026-12-05 · Accepted (live verification: TASK_BOARD A-005) — Model `claude-sonnet-5-5` via `ANTHROPIC_MODEL`.**
+- `claude-sonnet-4-20250514` was retired on 2026-06-15. Per Anthropic's deprecation page, `claude-sonnet-5-5` is its official replacement, with retirement no sooner than 2027-09-28.
+- Per-model parameter profiles live in `services/claude_models.py`:
+  - On Sonnet 5.5, `temperature` is never sent (a non-default value returns 400 on Claude 4.7 and later).
+  - Thinking is turned off with `between_tools` + effort `low`, because the small `max_tokens` budgets must go to the JSON reply.
+  - Unknown models get minimal parameters.
+- The server-side refusal fallback is **not** implemented yet; refusals take the explicit error or fallback path.
+- *Alternatives:* `claude-sonnet-4-6` (accepts temperature, but retirement no sooner than 2027-02-17).
+
+**D-003 · 2026-12-05 · Open — Anthropic Python SDK version.**
+- Stay on `anthropic==0.34.2` for the restore: it works through `extra_body`, and the wire tests prove it.
+- Decide in A-011 whether to upgrade to 1.x for typed `output_config` and `messages.parse`.
+- If upgraded:
+  - The SDK sends API version `2026-10-21`, which rejects `temperature` on every model; the profiles must drop it.
+  - Python ≥ 3.10 is required; Render uses 3.12 (ok).
+  - `httpx` → `httpx2`.
+
+**D-004 · 2026-12-05 · Accepted — Structured outputs + Pydantic validation.**
+Use `output_config.format` (`json_schema`) where the model supports it. Always validate with Pydantic, then validate IDs and citations against the allowed sets. One repair retry, then an explicit error.
+*Alternative:* the forced tool-use trick, which `claude-sonnet-5-5` rejects (forced `tool_choice` → 400).
+
+**D-005 · 2026-12-05 · Accepted (signing mode Open → S-002) — Supabase Auth only, verified in the backend.**
+- Identity is the JWT `sub`. Verify the signature with an explicit `alg` allowlist, plus `iss = https://<ref>.supabase.co/auth/v1`, `aud = authenticated` and `exp`.
+- Keys come from JWKS (`/auth/v1/.well-known/jwks.json`, ES256/RS256). Cache for ≤ 10 minutes and refetch on an unknown `kid`. The legacy HS256 secret is used only if the project hasn't migrated to signing keys.
+- The demo uses a **dedicated password-authenticated Supabase account**. No custom demo-JWT system.
+- *Alternatives:* keep the random-UUID demo mode (insecure); a custom demo token (a second auth system).
+
+**D-006 · 2026-12-05 · Accepted — Alembic with a pre-assigned linear revision chain.**
+- `0001` baseline mirrors the production v0 tables: stamped on production, created on dev.
+- Revision order and owners: DATABASE_SCHEMA §6.
+- *Alternatives:* Supabase CLI SQL migrations (needs project linking; separate from the Python stack); hand-run SQL (not reproducible).
+
+**D-007 · 2026-12-05 · Open → B-003 — Embedding model and runtime.**
+- Candidate: FastEmbed `BAAI/bge-small-en-v1.5`, 384 dimensions, ONNX on CPU.
+- Benchmark on the **actual Render instance**: peak RSS, cold start, query embedding latency, PDF ingestion latency.
+- If peak RSS exceeds about **70% of instance RAM**, or cold start or latency is unacceptable, switch to an external embedding API after evaluating cost and compatibility. Anthropic doesn't offer embeddings; Anthropic's docs point to Voyage AI.
+- Record the model ID and dimension per chunk. A dimension change needs a vector column and index migration plus re-embedding.
+
+**D-008 · 2026-12-05 · Provisional — Exact filtered cosine search, no ANN index at first.**
+- At assignment scale (a few thousand chunks per user), `WHERE user_id AND course_id ORDER BY embedding <=> q LIMIT k` is fast and has exact recall.
+- Add HNSW if p95 search latency > 300 ms.
+- pgvector availability on the Supabase project: S-002.
+
+**D-009 · 2026-12-05 · Accepted — Deterministic intervention policy.**
+The LLM generates content; a pure function chooses the intervention (BLUEPRINT §7.1). Intervention selection can be unit-tested and evaluated, and is reproducible.
+
+**D-010 · 2026-12-05 · Accepted — BKT as deterministic code with provisional parameters.**
+- Parameters: P(L₀)=0.2, T=0.1, S=0.1, G=0.2 (0.25 for MCQ).
+- Mastered = p_known ≥ **0.85**, with ≥ 3 valid graded observations and ≥ 2 distinct items. Below 3 observations the state is `insufficient_evidence`.
+- The parameters are **uncalibrated prototype assumptions**. A ±50% sensitivity analysis is done if time permits (X-002).
+- *Alternative:* LLM-assigned mastery percentages (rejected: unverifiable and non-deterministic).
+
+**D-011 · 2026-12-05 · Accepted — Append-only learner memory.**
+- `misconception_observations` (append-only, deduplicated by source) plus the derived `learner_misconception_stats`. Uncertain or novel diagnoses go to `unverified_observations`.
+- Failures, fallbacks, low-confidence and unclassified results never change confirmed memory.
+- v0 `memory_units` becomes read-only.
+
+**D-012 · 2026-12-05 · Accepted — Citations by chunk ID, validated server-side.**
+The model cites the IDs of chunks it was given; the validator checks membership and optional quote substrings.
+*Alternative:* Anthropic's citations feature on document blocks. It's incompatible with `output_config.format` in the same request.
+
+**D-013 · 2026-12-05 · Accepted — `/api/v1` namespace; v0 routes kept until cutover.**
+v0 routes are unauthenticated. They stay up for the current frontend and are disabled in production (`LEGACY_V0_ROUTES_ENABLED=false`) after A-034.
+
+**D-014 · 2026-12-05 · Accepted — Git flow.**
+- Branches: `main` (production), `develop` (integration), one long-lived feature branch per developer.
+- Sync by merging `develop`; no rebase or force-push on pushed branches. PRs into `develop`, merge commits.
+- Two baselines: `baseline-v0` (original, `87fe8a2`) and `baseline-v0-restored` (created only after live verification passes).
+
+**D-015 · 2026-12-05 · Accepted — Course-scoped, namespaced taxonomy IDs.**
+- Examples: course `llm`, concept `llm.sdpa`, misconception `llm.sdpa.scaling_for_efficiency`.
+- `courses` table; concepts and misconceptions carry `course_id`. A reusable course taxonomy loader reads reviewed YAML.
+- LLM-generated labels are **never** promoted into the confirmed taxonomy automatically; a review queue is a stretch goal.
+
+**D-016 · 2026-12-05 · Accepted — No course PDFs or personal data in the repository.**
+The repository is public, so course material may be copyrighted. Evaluation PDFs live outside git; the repo holds only their filenames and SHA-256 hashes.
+
+**D-017 · 2026-12-05 · Accepted — Shared contracts are code; frontend types are generated.**
+Request and response models are Pydantic in `app/contracts/`. TypeScript types are generated from FastAPI's OpenAPI schema (`openapi-typescript`). Each engine ships stubs of its interfaces so the other can build against them.
+
+**D-018 · 2026-12-05 · Accepted — Per-user rate limiting, in-process.**
+- A sliding window per `user_id` on LLM-heavy routes.
+- In-process memory is acceptable because Render runs one instance. Revisit if the service scales out (move to Postgres or Redis).
+
+**D-019 · 2026-12-05 · Accepted — Prompt-injection posture.**
+- Student inputs and documents are untrusted data in delimited blocks. The LLM gets no DB access or tools.
+- Every output is validated before persistence.
+- An adversarial set of 5–10 cases is part of the evaluation. Results are reported as observed mitigation effectiveness, never as immunity.
+
+## Open questions
+
+| # | Question | Owner | Resolve by |
+|---|---|---|---|
+| Q1 | Which JWT signing mode does the Supabase project use (JWKS asymmetric or legacy HS256)? | A (S-002) | Dec 6 |
+| Q2 | Which role does `DATABASE_URL` use; does it bypass RLS; is RLS on for the v0 tables? | A (S-002) | Dec 6 |
+| Q3 | Render plan and RAM; is pgvector available on the Supabase project? | A (S-002) → B (B-003) | Dec 6 |
+| Q4 | Dev database: local Docker Postgres + pgvector, or a free second Supabase project? | A+B (S-005) | Dec 6 |
+| Q5 | When grounding is insufficient: refuse, or give a general explanation clearly labelled "not from your materials"? MVP: label it and skip the assessment | A | Dec 8 |
+| Q6 | Does `partially_correct` count as incorrect in BKT (current choice) or as fractional evidence? | B | Dec 9 |
+| Q7 | Keep the v0 exam-context (JEE/NEET) options in the 1.0 UI? Proposal: hide them for the LLM course | A | Dec 9 |
+| Q8 | Production cutover timing for v1, and whether production v0 data needs cleanup first (A-004) | A (approval) | Dec 11 |

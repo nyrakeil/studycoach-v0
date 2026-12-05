@@ -1,0 +1,122 @@
+# Task board
+
+Statuses: **Backlog · Ready · In Progress · Testing · Done · Blocked**.
+
+- Priority: **P0** = MVP-critical. **P1** = needed for the full assignment. **P2** = stretch.
+- Owners: **A**, **B**, or **A+B**; the first-named owner is primary.
+- Update only your own rows. Keep IDs stable; add new tasks at the end of their milestone.
+- ⚠ = needs explicit human approval before execution (production, destructive or irreversible).
+
+Deadline: before **2026-12-14**. Code freeze **2026-12-12 18:00**.
+
+## Milestone 0 — Restore and prepare (Dec 5–6)
+
+| ID | Task | Owner | Pri | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| S-001 | Workspace setup: docs, `develop`, feature branches, `baseline-v0` tag, `.env.example` files | A | P0 | — | Docs committed on `develop`; branches and tag pushed; `main` untouched | Done |
+| A-001 | Anthropic model migration: `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`), per-model parameter profiles, `stop_reason` handling, offline pytest suite in `backend/tests` | A | P0 | — | Committed on `develop` (`6b5a290`); `pytest` → 48 passed, 1 xfail | Done |
+| A-005 | Live Anthropic verification: one real call through the production diagnosis path, using the key in `backend/.env` (no key printed) | A | P0 | A-001 | Status 200, `stop_reason=end_turn`, JSON parsed, usage recorded; result written below | Pending |
+| A-005b | Tag `baseline-v0-restored` on the verified commit | A | P0 | A-005 passed | Annotated tag pushed; **not created unless A-005 passes** | Blocked (on A-005) |
+| A-002 | **Fallback-memory contamination (code):** don't persist fallback or failed diagnoses as an Attempt diagnosis or memory unit in `/orchestrate/diagnose`. Same for the no-key path in `/coach/diagnose`. Make `attempt_id`/`memory_unit_id` optional in responses (additive), and show the fallback in the response | A | P0 | A-001 | The strict-xfail test `test_orchestrate_fallback_does_not_write_memory` passes (the xfail marker is removed); no `fallback_mode*` row is created in tests | Ready |
+| A-003 | Remaining v0 error handling: network and API errors in tutor and drill (no 500); `/orchestrate/drill` error handling; stop returning raw `str(e)` in 500 details; `/attempts` bad UUID → 400 | A | P0 | A-001 | Tests per path; no raw exception or model text in any response | Ready |
+| A-004 | **Fallback-memory contamination (data):** count `memory_units`/`attempts` rows created by fallbacks in production (read-only query); propose a cleanup (flag or delete) ⚠ | A | P0 | S-002 | Counts reported; cleanup executed only after approval, with a backup | Ready |
+| A-006 | Deploy restored v0 to production (merge `develop` → `main`) ⚠ | A | P0 | A-002, A-005 | Production `/orchestrate/diagnose` returns `llm_fallback=false` on a real question | Blocked (approval + A-002) |
+| A-007 | v0 frontend: show a "fallback / LLM unavailable" banner when `llm_fallback=true` | A | P1 | A-001 | Banner shown; no misleading pattern callout | Ready |
+| A-008 | CI: GitHub Actions running backend `pytest` and frontend `tsc` + `build` on PRs to `develop` and `main` | A | P0 | A-001 | Green run on a PR | Ready |
+| A-009 | Alembic setup + revision `0001_baseline_v0` matching the production DDL (from a schema-only dump) | A | P0 | S-002 | `upgrade head` on an empty dev DB recreates the v0 tables; production plan is `stamp 0001` | Ready |
+| A-010 | Misconception taxonomy draft `backend/data/taxonomy/llm/misconceptions.yaml` (~30–40, course-scoped IDs like `llm.sdpa.scaling_for_efficiency`) | A | P0 | B-002 concept IDs (draft) | Every misconception references an existing concept; IDs follow `<concept_id>.<slug>` | Ready |
+| S-002 | Verify platform facts: Supabase JWT signing mode (JWKS ES256/RS256 vs HS256), `DATABASE_URL` role and its `BYPASSRLS`/ownership, RLS status on v0 tables, pgvector availability, Render plan and RAM, Vercel root and environment | A | P0 | — | Findings recorded in DECISIONS.md (D-005, D-007, D-008) and DATABASE_SCHEMA §4 | Ready |
+| S-003 | Contract skeleton: `backend/app/contracts/*` Pydantic models from API_CONTRACTS §4 plus **stub implementations** of each engine interface | A+B | P0 | — | Both engines import contracts; stubs return valid fixed data; `pytest` green | Ready |
+| S-004 | Schema freeze: review DATABASE_SCHEMA together; fix revision order | A+B | P0 | — | Both 👍 in a PR comment; changes logged in DECISIONS | Ready |
+| S-005 | Dev environment per DEVELOPMENT.md: local Postgres + pgvector (or a free dev Supabase project), `.env` from `.env.example` | A+B | P0 | — | Each developer runs the backend and frontend locally; pytest green | Ready |
+| S-006 | OpenAPI type generation: `openapi-typescript` dev dependency, `npm run gen:api` → `lib/api-types.ts` | A | P1 | S-003 | Generated file compiles; documented in DEVELOPMENT.md | Backlog |
+| B-001 | Review code, blueprint and contracts; record disagreements as DECISIONS entries | B | P0 | — | Comments resolved or logged | Ready |
+| B-002 | Concept graph draft `backend/data/taxonomy/llm/concepts.yaml` (~20–25 concepts, prerequisite edges) + acyclicity validator | B | P0 | — | Validator passes; topological order printed; IDs `llm.<concept>` | Ready |
+| B-003 | Embedding benchmark **on the intended Render instance**: FastEmbed `bge-small-en-v1.5` peak RSS, cold start, query embedding latency, PDF ingestion latency; compare with an external API (cost and compatibility) | B | P0 | S-002 (Render plan) | D-007 decided with numbers; keep local if peak RSS ≤ ~70% of instance RAM | Ready |
+| B-004 | Evaluation material: pick course PDFs (license check; **not committed** to the public repo), draft retrieval questions with gold pages | B | P1 | — | ~30 questions with gold pages; storage location documented | Ready |
+
+### A-005 live verification record
+
+Written by the verification run; see the Status column above.
+
+## Milestone 1 — Independent core engines (Dec 6–8)
+
+| ID | Task | Owner | Pri | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| A-011 | Structured LLM service `app/llm`: `call_structured` (Pydantic, `output_config.format` JSON schema where supported, repair retry, `LLMError` kinds, data-block prompts). Decide on the SDK 1.x upgrade (D-003) | A | P0 | A-001, S-003 | Unit tests per error kind; no other module imports `anthropic` | Backlog |
+| A-012 | Auth: `get_current_user` (JWKS or HS256 per S-002, alg allowlist, `iss`/`aud`/`exp`/`sub`); `GET /api/v1/me` | A | P0 | S-002 | Tests: valid, expired, wrong `aud`, wrong `iss`, `alg=none`, HS/RS confusion, bad signature → 401 | Backlog |
+| A-013 | CORS allowlist `CORS_ALLOWED_ORIGINS` (+ optional preview regex) | A | P0 | — | Disallowed origin gets no ACAO header | Backlog |
+| A-014 | Frontend auth: password demo account sign-in, Bearer token in `lib/api.ts`, remove random-UUID demo mode | A | P0 | A-012 | Every v1 call sends the token; a signed-out user is redirected | Backlog |
+| A-015 | Migration `0003_misconceptions_memory` (+ RLS enabled) | A | P0 | A-009, B-010 | Up, down, up on dev passes | Backlog |
+| A-016 | Diagnosis v1: taxonomy candidates, validation to allowed course IDs, confidence → status | A | P0 | A-011, A-010 | Invalid or foreign IDs → `unclassified`; tests for every status | Backlog |
+| A-017 | Memory v1: append-only observations, stats in the same transaction, dedupe, unverified table, no writes on failure | A | P0 | A-015 | Duplicate source → `duplicate`; failure → no rows | Backlog |
+| A-018 | v1 error envelope + exception handlers + request ID | A | P0 | — | Contract-shaped errors in tests | Backlog |
+| A-019 | Per-user rate limiting for `/learn`, submissions, uploads (`core/ratelimit.py`) | A | P0 | A-012 | 21st learn request in 10 min → 429 + `Retry-After` | Backlog |
+| B-010 | Migration `0002_courses_concepts` + reusable course taxonomy loader `scripts/load_taxonomy.py` (idempotent, cycle check, course-scoped ID check) | B | P0 | A-009, B-002 | Loader re-run is a no-op; a cycle fails the load | Backlog |
+| B-011 | Migration `0004_documents_vectors` (pgvector, `embedding_model` + `embedding_dim`, RLS) | B | P0 | B-010, B-003, S-002 | Up, down, up on dev | Backlog |
+| B-012 | PDF ingestion: limits, magic bytes, SHA-256 dedupe, `pypdf` per page, page-aware chunking | B | P0 | B-011 | Tests with fixture PDFs (generated, not course material) | Backlog |
+| B-013 | Embedding module per D-007 | B | P0 | B-003 | Model ID and dimension recorded per chunk | Backlog |
+| B-014 | Retrieval: user/course-filtered cosine top-k + sufficiency check | B | P0 | B-012, B-013 | Cross-user test: never returns another user's chunks | Backlog |
+| B-015 | Document injection screening at ingestion (flag and quarantine) | B | P1 | B-012 | Fixture injected PDFs flagged; quarantined chunks never retrieved | Backlog |
+| B-016 | Knowledge graph service: prerequisites, successors, `weak_prerequisites`, `validate_acyclic` | B | P0 | B-010 | Unit tests incl. cycle detection | Backlog |
+| B-017 | Documents API (upload, list, get, delete) + retrieval search endpoint | B | P0 | B-012, A-012 (override in tests) | Contract tests; 404 for other users' documents | Backlog |
+
+## Milestone 2 — Adaptive learning (Dec 8–10)
+
+| ID | Task | Owner | Pri | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| A-020 | Intervention policy `select()` (pure, precedence per BLUEPRINT §7.1) | A | P0 | S-003 | One test per branch (≥ 11) | Backlog |
+| A-021 | Orchestrator + `POST /api/v1/learn`: state machine incl. ungrounded, low-confidence, unclassified, weak prerequisite, repeated, mastered and failure branches | A | P0 | A-016, A-017, A-020, B-014, B-016, B-022 (stubs acceptable first) | Branch tests with fake services; failure path writes no observations | Backlog |
+| A-022 | Traces: migration `0006`, `TraceRecorder`, `/api/v1/traces` | A | P0 | A-015 | Every learn and submit run has a trace; no raw prompts stored | Backlog |
+| A-023 | Grounded explanation generation with chunk-ID citations + validation via B-018 | A | P0 | A-011, B-018 | Invalid citations → `partially_grounded`/`ungrounded`, never shown as valid | Backlog |
+| A-024 | Profile API: misconception stats, history, mastery (from B), unverified count | A | P0 | A-017, B-022 | Contract tests | Backlog |
+| B-018 | Citation validator (`validate_citations`) | B | P0 | B-014 | Unknown chunk ID / bad quote → invalid | Backlog |
+| B-020 | Migration `0005_assessment_mastery` (+ RLS) | B | P0 | B-011 | Up, down, up on dev | Backlog |
+| B-021 | Assessment generation (private rubric and expected answer; public view) | B | P0 | A-011, B-020 | Public schema never contains the rubric (test) | Backlog |
+| B-022 | BKT mastery: deterministic update, idempotent per submission, `insufficient_evidence` (<3 valid), mastered = p ≥ 0.85, ≥3 obs, ≥2 distinct items | B | P0 | B-020 | Unit tests with worked numbers; replay is a no-op | Backlog |
+| B-023 | Grading + `POST /assessments/{id}/submissions`: idempotency, one transaction (submission + BKT + observation through A's interface) | B | P0 | B-021, B-022, A-017 (stub ok) | Retry returns the same result; key reuse with a different answer → 409; grading failure → no writes | Backlog |
+| B-024 | Prerequisite reasoning helper for the policy (weak prerequisites from mastery) | B | P0 | B-016, B-022 | Tests | Backlog |
+| B-025 | Concepts API + `GET /practice/next` | B | P1 | B-016, B-022 | Contract tests | Backlog |
+
+## Milestone 3 — Frontend and integration (Dec 9–11)
+
+| ID | Task | Owner | Pri | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| A-030 | Dashboard (minimal: next recommendation, recent activity) | A | P1 | A-024 | Renders with demo data | Backlog |
+| A-031 | Diagnosis / learn UI: grounding state, citations, diagnosis status, intervention, assessment hand-off | A | P0 | A-021 | All statuses visibly distinct; ungrounded and failure never look like a diagnosis | Backlog |
+| A-032 | Cognitive profile UI: misconceptions with history; mastery incl. "insufficient evidence" | A | P0 | A-024 | No percentage shown in the insufficient-evidence state | Backlog |
+| A-033 | Execution inspector UI (trace list + steps) | A | P1 | A-022 | Shows decisions and timings | Backlog |
+| A-034 | Cutover: frontend on v1; `LEGACY_V0_ROUTES_ENABLED=false` in production ⚠ | A | P0 | A-031, B-032 | v0 routes return 404 in production | Backlog |
+| A-035 | `scripts/reset_demo_user.py` (scoped to `DEMO_USER_ID`, `--confirm`) + demo account setup docs | A | P1 | A-017, B-023 | Refuses other IDs (test); production run ⚠ | Backlog |
+| B-030 | Knowledge base UI: upload, ingestion status, list, delete | B | P0 | B-017 | Shows processing, ready, failed and flagged states | Backlog |
+| B-031 | Study workspace: concept browser with prerequisites, grounded Q&A entry | B | P1 | B-025, A-021 | Uses `/learn` for questions | Backlog |
+| B-032 | Practice UI: answer, grade, feedback, mastery change (incl. insufficient evidence) | B | P0 | B-023 | Idempotent submit on double click | Backlog |
+| S-030 | End-to-end integration on `develop`: upload → learn → assess → grade → profile → trace | A+B | P0 | M2 tasks | Manual run recorded; issues triaged | Backlog |
+| S-031 | Automated e2e/API tests for every branch in BLUEPRINT §7.1 (LLM mocked) | A+B | P0 | S-030 | In CI | Backlog |
+
+## Milestone 4 — Evaluation and delivery (Dec 11–13)
+
+| ID | Task | Owner | Pri | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| S-040 | Evaluation harness: configs C0–C2 + ablations A1–A4 (−memory, −taxonomy, −conditional orchestration, −retrieval), same model and data; `split: dev\|test` | B (A) | P0 | S-031 | One command produces a results file per config | Backlog |
+| S-041 | Datasets A: diagnosis (~30), recurrence (**simulated**, ~10), policy scenarios (~25) | A | P0 | A-010 | Held-out `test` split separate from prompt-tuning `dev` | Backlog |
+| S-042 | Datasets B: retrieval (~30), grounded QA (~30), grading (~30) | B | P0 | B-004 | Gold labels; held-out split | Backlog |
+| S-043 | Independent double annotation of a shared subset (≥15 items each for diagnosis and grading); Cohen's κ; then LLM-grader agreement reported separately | A+B | P0 | S-041, S-042 | κ computed by script; disagreements adjudicated | Backlog |
+| S-044 | Security tests: auth negatives, **cross-user isolation**, CORS, rate limits, 5–10 adversarial documents and inputs (mitigation rate reported, no immunity claim) | A (B) | P0 | A-012, B-014, A-019 | Test report in `eval/results/` | Backlog |
+| S-045 | Run evaluation; write results (no fabricated numbers; n and CIs; simulations labelled) | A+B | P0 | S-040–S-044 | Results file + summary committed together with the harness commit | Backlog |
+| S-046 | Performance: latency p50/p95 per endpoint, Render memory under ingestion | B | P1 | S-030 | Numbers recorded | Backlog |
+| S-047 | Production deployment: DB backup, `alembic stamp 0001` + `upgrade head`, Render/Vercel env, merge `develop` → `main` ⚠ | A | P0 | S-031 | Approved; smoke test on production | Backlog |
+| S-048 | Final docs + AI usage log + limitations section | A+B | P0 | — | AI_USAGE_LOG complete for both | Backlog |
+| S-049 | Presentation + backup demo recording | A+B | P0 | S-030 | Recording saved outside the repo | Backlog |
+
+## Stretch (P2, only after MVP)
+
+| ID | Task | Owner | Pri | Status |
+|---|---|---|---|---|
+| X-001 | Novel-misconception review queue (human promotion only, never automatic) | A | P2 | Backlog |
+| X-002 | BKT sensitivity analysis (each parameter ±50%, clipped to [0.001, 0.999]); report whether conclusions change | B | P2 | Backlog |
+| X-003 | Per-request DB roles (`SET LOCAL ROLE authenticated` + JWT claims) | A | P2 | Backlog |
+| X-004 | Concept graph / mastery visualisations, dashboard polish | A+B | P2 | Backlog |
+| X-005 | Multi-course UI | A+B | P2 | Backlog |
+| X-006 | Hybrid search, HNSW tuning, streaming responses | B | P2 | Backlog |
+| X-007 | Frontend lint debt (12 `no-explicit-any` errors in v0 pages) | A | P2 | Backlog |

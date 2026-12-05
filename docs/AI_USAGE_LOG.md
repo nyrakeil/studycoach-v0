@@ -1,0 +1,38 @@
+# AI usage log
+
+The assignment requires accurate disclosure of AI assistance. Each developer records **their own** usage in their own section, at the time of use. Don't backfill from memory without marking the entry as reconstructed, and **never invent entries**.
+
+## How to record an entry
+
+| Field | What to write |
+|---|---|
+| Date | YYYY-MM-DD |
+| Tool / model | e.g. Claude Code (Claude Opus 5.5), claude.ai, Copilot |
+| Purpose | What you asked the AI to do |
+| Affected components | Files, modules, docs, datasets |
+| AI output used | Code / text / design / tests / analysis, and roughly how much |
+| Human verification | What *you* checked: read the diff, ran tests (which), compared against docs, manual test. Write "pending" if not yet done |
+| Commit(s) | Hash or PR |
+
+Rules:
+
+- Evaluation labels used as gold data must be produced by humans. If an AI suggested labels, say so, and say how they were reviewed.
+- Product features that call Claude at runtime (diagnosis, grading, etc.) are part of the system, not "assistance". Document them in the BLUEPRINT, not here.
+- Write "pending" in Human verification until you have actually reviewed the work.
+
+## Developer A (`nyrakeil`)
+
+| Date | Tool / model | Purpose | Affected components | AI output used | Human verification | Commit(s) |
+|---|---|---|---|---|---|---|
+| 2026-12-05 | Claude Code (Claude Opus 5.5) | Diagnose the production 404 (retired model); migrate to `claude-sonnet-5-5` with `ANTHROPIC_MODEL`, per-model parameters and `stop_reason` handling; write offline tests | `backend/app/config.py`, `routes_coach.py`, `routes_orchestrate.py`, `services/claude_*.py`, `drill_service.py`, `orchestrator_service.py`, `backend/tests/` | Code and tests (AI-written); model and parameter facts checked against Anthropic docs by the AI | Developer A asked for the migration to be included in the shared foundation. Line-by-line human review of the diff: **pending**. Live API check: see TASK_BOARD A-005 | `6b5a290` |
+| 2026-12-05 | Claude Code (Claude Opus 5.5) | Inspect the repository; verify the audit findings; write the workspace documentation (blueprint, architecture, contracts, schema, task board, decisions, development guide, CLAUDE.md); set up branches and tags | `CLAUDE.md`, `docs/*`, `.env.example` files, Git branches and tags | Documentation drafts (AI-written) incorporating Developer B's audit and refinements | **Pending** human review by A and B (B-001, S-004) | workspace docs commit on `develop` |
+
+Earlier StudyCoach v0 work (before 2026-12-05): **not recorded here**. Developer A adds entries if AI tools were used, marked "reconstructed".
+
+## Developer B (`maheedhar100`)
+
+| Date | Tool / model | Purpose | Affected components | AI output used | Human verification | Commit(s) |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+Developer B's technical audit (11 findings) and refinements were given to Developer A's Claude Code session as input on 2026-12-05. Developer B records whether AI tools were used to produce them.
