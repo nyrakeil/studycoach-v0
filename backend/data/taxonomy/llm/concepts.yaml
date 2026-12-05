@@ -1,0 +1,145 @@
+# backend/data/taxonomy/llm/concepts.yaml
+# Owner: B (B-002). Course: Introduction to LLMs.
+#
+# STATUS: DRAFT, NOT YET HUMAN-REVIEWED. Drafted with AI assistance (see
+# docs/AI_USAGE_LOG.md). The 23 concept IDs are exactly the PROJECT_BLUEPRINT §8.10
+# draft IDs that A's misconceptions.yaml (A-010) references. Renaming or removing
+# an ID is a shared-contract change: agree it with A first.
+#
+# Rules (D-015):
+# - id = llm.<slug>; ids are stable and never reused with another meaning.
+# - Retire an entry with `status: deprecated`; never delete or rename it once loaded.
+# - prerequisites lists DIRECT prerequisites only (concept IDs of this course).
+#   The graph must be acyclic: app/knowledge/concepts.py checks it (Kahn's algorithm).
+#   weak_prerequisites() looks at direct prerequisites, so keep edges meaningful.
+#
+# Fields: id, name, description, prerequisites (list), status (active|deprecated).
+course_id: llm
+title: Introduction to Large Language Models
+version: 1
+review_status: draft
+concepts:
+  # --- foundations -------------------------------------------------------------
+  - id: llm.probability_softmax
+    name: Probability and softmax
+    description: Probability distributions over a vocabulary; softmax turns real-valued logits into a distribution.
+    prerequisites: []
+    status: active
+  - id: llm.tokenization
+    name: Tokenization
+    description: Splitting text into subword tokens (e.g. BPE) that index the model's vocabulary.
+    prerequisites: []
+    status: active
+  - id: llm.embeddings
+    name: Token embeddings
+    description: Learned dense vectors that represent tokens; geometric closeness reflects learned usage patterns.
+    prerequisites: [llm.tokenization]
+    status: active
+  - id: llm.language_modeling
+    name: Language modeling
+    description: Predicting the next token from the preceding tokens; models a probability distribution over sequences.
+    prerequisites: [llm.probability_softmax, llm.tokenization]
+    status: active
+
+  # --- attention and the transformer ---------------------------------------------
+  - id: llm.attention
+    name: Attention
+    description: Weighting a set of value vectors by how well their keys match a query.
+    prerequisites: [llm.embeddings]
+    status: active
+  - id: llm.sdpa
+    name: Scaled dot-product attention
+    description: softmax(QK^T / sqrt(d_k)) V; the scaling keeps dot-product variance stable so softmax does not saturate.
+    prerequisites: [llm.attention, llm.probability_softmax]
+    status: active
+  - id: llm.self_attention
+    name: Self-attention
+    description: Attention in which queries, keys and values all come from the same sequence of token representations.
+    prerequisites: [llm.embeddings, llm.sdpa]
+    status: active
+  - id: llm.multi_head_attention
+    name: Multi-head attention
+    description: Several attention heads with separate projections run in parallel and are concatenated.
+    prerequisites: [llm.self_attention]
+    status: active
+  - id: llm.positional_encoding
+    name: Positional encoding
+    description: Injecting token order (absolute or relative positions) because attention itself is order-agnostic.
+    prerequisites: [llm.embeddings]
+    status: active
+  - id: llm.transformer_architecture
+    name: Transformer architecture
+    description: Stacked blocks of multi-head attention and feed-forward layers with residual connections and normalisation.
+    prerequisites: [llm.multi_head_attention, llm.positional_encoding]
+    status: active
+
+  # --- training ----------------------------------------------------------------
+  - id: llm.pretraining
+    name: Pretraining
+    description: Self-supervised next-token training of a transformer on a large text corpus.
+    prerequisites: [llm.language_modeling, llm.transformer_architecture]
+    status: active
+  - id: llm.scaling_laws
+    name: Scaling laws
+    description: Empirical power-law relations between loss and model size, data and compute.
+    prerequisites: [llm.pretraining]
+    status: active
+  - id: llm.fine_tuning
+    name: Fine-tuning
+    description: Further training of a pretrained model on a narrower dataset to adapt its behaviour.
+    prerequisites: [llm.pretraining]
+    status: active
+  - id: llm.instruction_tuning
+    name: Instruction tuning
+    description: Supervised fine-tuning on instruction-response pairs so the model follows instructions.
+    prerequisites: [llm.fine_tuning]
+    status: active
+  - id: llm.rlhf
+    name: Reinforcement learning from human feedback
+    description: Optimising a model against a reward model learned from human preference comparisons.
+    prerequisites: [llm.instruction_tuning]
+    status: active
+
+  # --- generation ---------------------------------------------------------------
+  - id: llm.decoding_strategies
+    name: Decoding strategies
+    description: Turning next-token distributions into text, e.g. greedy, beam search, top-k and nucleus sampling.
+    prerequisites: [llm.language_modeling]
+    status: active
+  - id: llm.sampling_temperature
+    name: Sampling temperature
+    description: Dividing logits by a temperature before softmax; higher values flatten the distribution and add randomness.
+    prerequisites: [llm.decoding_strategies, llm.probability_softmax]
+    status: active
+
+  # --- using LLMs ------------------------------------------------------------------
+  - id: llm.context_window
+    name: Context window
+    description: The maximum number of tokens the model can attend to in one forward pass.
+    prerequisites: [llm.tokenization, llm.transformer_architecture]
+    status: active
+  - id: llm.in_context_learning
+    name: In-context learning
+    description: Performing a task from instructions or examples in the prompt, without changing the weights.
+    prerequisites: [llm.context_window, llm.pretraining]
+    status: active
+  - id: llm.prompt_engineering
+    name: Prompt engineering
+    description: Designing prompts (instructions, examples, structure) to steer model behaviour.
+    prerequisites: [llm.in_context_learning]
+    status: active
+  - id: llm.hallucination
+    name: Hallucination
+    description: Fluent output that is not supported by the input or by facts; a consequence of next-token modeling.
+    prerequisites: [llm.language_modeling, llm.pretraining]
+    status: active
+  - id: llm.rag
+    name: Retrieval-augmented generation
+    description: Retrieving relevant passages by embedding similarity and placing them in the context to ground answers.
+    prerequisites: [llm.embeddings, llm.context_window, llm.hallucination]
+    status: active
+  - id: llm.evaluation_perplexity
+    name: Evaluation and perplexity
+    description: Measuring language models; perplexity is the exponentiated average negative log-likelihood of held-out text.
+    prerequisites: [llm.language_modeling, llm.probability_softmax]
+    status: active
