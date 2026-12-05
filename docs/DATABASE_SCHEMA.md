@@ -203,7 +203,8 @@ Observation sources are polymorphic (`source_type`, `source_id`), so they have n
 ## 4. User isolation
 
 1. **The application layer is the primary control.** Every repository function takes `user_id` from `get_current_user` and filters on it. Retrieval SQL always contains `WHERE user_id = :uid AND course_id = :cid`. Tests assert that user B cannot read user A's documents, chunks, assessments, observations or traces (S-044).
-2. **RLS does not protect backend queries.** In Postgres, superusers, roles with `BYPASSRLS`, and table owners (unless `FORCE ROW LEVEL SECURITY` is set) bypass RLS. The backend's `DATABASE_URL` role is [U]. S-002 checks it with:
+2. **Verified status (S-002, D-022):** the anon key sees **0** rows in `attempts` and `memory_units` while the backend counts 132 attempts, so RLS is effectively on for anonymous reads and the backend role bypasses it (inferred). Anonymous write exposure is not verified.
+   **RLS does not protect backend queries.** In Postgres, superusers, roles with `BYPASSRLS`, and table owners (unless `FORCE ROW LEVEL SECURITY` is set) bypass RLS. The backend's `DATABASE_URL` role is [U]. S-002 checks it with:
 
    ```sql
    select current_user;
