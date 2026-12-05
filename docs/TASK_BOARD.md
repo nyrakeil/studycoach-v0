@@ -69,7 +69,7 @@ Not covered by this single call: the tighter lite-mode budgets (tutor 260, drill
 | A-016 | Diagnosis v1: taxonomy candidates, validation to allowed course IDs, confidence → status | A | P0 | A-011, A-010 | Invalid or foreign IDs → `unclassified`; tests for every status | Backlog |
 | A-017 | Memory v1: append-only observations, stats in the same transaction, dedupe, unverified table, no writes on failure | A | P0 | A-015 | Duplicate source → `duplicate`; failure → no rows | Backlog |
 | A-018 | v1 error envelope + exception handlers + request ID | A | P0 | — | Contract-shaped errors in tests | Done (`app/core/errors.py`, `request_id.py`, `tests/core/test_errors_cors.py`) |
-| A-019 | Per-user rate limiting for `/learn`, submissions, uploads (`core/ratelimit.py`) | A | P0 | A-012 | 21st learn request in 10 min → 429 + `Retry-After` | Backlog |
+| A-019 | Per-user rate limiting for `/learn`, submissions, uploads (`core/ratelimit.py`) | A | P0 | A-012 | 21st learn request in 10 min → 429 + `Retry-After` | Done (`app/core/ratelimit.py`: `Depends(rate_limited("learn"|"submissions"|"uploads"))`; B uses it for submissions and uploads) |
 | B-010 | Migration `0002_courses_concepts` + reusable course taxonomy loader `scripts/load_taxonomy.py` (idempotent, cycle check, course-scoped ID check) | B | P0 | A-009, B-002 | Loader re-run is a no-op; a cycle fails the load | Backlog |
 | B-011 | Migration `0004_documents_vectors` (pgvector, `embedding_model` + `embedding_dim`, RLS) | B | P0 | B-010, B-003, S-002 | Up, down, up on dev | Backlog |
 | B-012 | PDF ingestion: limits, magic bytes, SHA-256 dedupe, `pypdf` per page, page-aware chunking | B | P0 | B-011 | Tests with fixture PDFs (generated, not course material) | Backlog |

@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     )
 
 
+    # --- per-user rate limits (A-019, D-018) ---
+    rate_limit_learn_per_10min: int = Field(default=20, alias="RATE_LIMIT_LEARN_PER_10MIN")
+    rate_limit_submissions_per_10min: int = Field(default=20, alias="RATE_LIMIT_SUBMISSIONS_PER_10MIN")
+    rate_limit_uploads_per_day: int = Field(default=10, alias="RATE_LIMIT_UPLOADS_PER_DAY")
+
     def cors_origins(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_allowed_origins.split(",") if o.strip()]
 
