@@ -239,6 +239,12 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - With `ENVIRONMENT=production` (or `prod`), startup refuses to run unless: `SUPABASE_URL` is `https://<ref>.supabase.co`; `SUPABASE_JWT_AUDIENCE` is `authenticated`; `CORS_ALLOWED_ORIGINS` lists only `https://` origins (no `*`, no localhost); any `CORS_ALLOWED_ORIGIN_REGEX` is anchored `^https://…$` and rejects a fixed list of foreign origins (e.g. `https://attacker.vercel.app`); `ANTHROPIC_API_KEY` is set; `DATABASE_URL` is not a placeholder. The error lists setting names, never values.
 - **Deploy precondition (A-006):** Render must set `ENVIRONMENT=production`, otherwise the gate does not run. The current Render value is unverified.
 
+**D-043 · 2026-12-06 · Accepted (A); integration pending B's 👍 — One rate limiter for both engines.**
+- `app/core/ratelimit.py` is the only limiter. Buckets: `learn` (v1 learn + v0 LLM routes, shared), `submissions`, `practice` (new: B's `GET /practice/next`, `RATE_LIMIT_PRACTICE_PER_10MIN`, default 20) and `uploads`.
+- B's `learning/http.limited(SUBMIT_LIMIT | GENERATE_LIMIT | UPLOAD_LIMIT)` maps one-to-one onto `rate_limited_user_id("submissions" | "practice" | "uploads")`, which yields the user's UUID exactly as B's routes expect. At merge, B's `SlidingWindowLimiter` and the three module-level limiters are removed (INTEGRATION_PLAN §1).
+- Idle keys are swept at most once per minute (fixes the O(n) scan after 10,000 keys, review L2).
+- **Limitations, accepted for the assignment:** in-process memory, correct only with one Render instance and one worker process; counts reset on restart or spin-down; a request is counted when admitted, so failed requests use budget. Move to Postgres or Redis before scaling out. Render's start command (worker count) has not been verified from the dashboard.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

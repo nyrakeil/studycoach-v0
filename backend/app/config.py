@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     rate_limit_learn_per_10min: int = Field(default=20, alias="RATE_LIMIT_LEARN_PER_10MIN")
     rate_limit_submissions_per_10min: int = Field(default=20, alias="RATE_LIMIT_SUBMISSIONS_PER_10MIN")
     rate_limit_uploads_per_day: int = Field(default=10, alias="RATE_LIMIT_UPLOADS_PER_DAY")
+    # B's GET /api/v1/practice/next may generate an item (LLM); own bucket (B's D-028, D-043)
+    rate_limit_practice_per_10min: int = Field(default=20, alias="RATE_LIMIT_PRACTICE_PER_10MIN")
 
     def cors_origins(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_allowed_origins.split(",") if o.strip()]

@@ -75,3 +75,52 @@ def test_unauthenticated_requests_are_not_counted():
     r = TestClient(app).post("/api/v1/learn")
     assert r.status_code in (401, 503)
     assert ratelimit.limiter._events == {}
+
+
+# ---- D-043: one limiter for both engines ------------------------------------
+
+def test_idle_keys_are_swept_periodically():
+    clock = Clock()
+    lim = ratelimit.SlidingWindowLimiter(clock)
+    for i in range(50):
+        lim.hit("learn", f"u{i}", 5, 600)
+    lim.hit("uploads", "long", 5, 86400)
+    assert len(lim) == 51
+    clock.t += 601 + ratelimit.SWEEP_EVERY_S
+    lim.hit("learn", "fresh", 5, 600)
+    assert len(lim) == 2  # the 50 learn keys expired; the 1-day upload key and the fresh key remain
+
+
+def test_sweep_is_rate_limited():
+    clock = Clock()
+    lim = ratelimit.SlidingWindowLimiter(clock)
+    lim.hit("learn", "a", 5, 1)
+    clock.t += 2
+    lim.hit("learn", "b", 5, 1)  # first sweep only after SWEEP_EVERY_S
+    assert len(lim) == 2
+
+
+def test_b_style_dependency_and_buckets():
+    import pytest
+    from tests.conftest import set_env
+    ratelimit.limiter.reset()
+    set_env(RATE_LIMIT_PRACTICE_PER_10MIN="1")
+    uid = uuid.uuid4()
+    app = FastAPI()
+    register_error_handlers(app)
+
+    @app.get("/api/v1/practice/next")
+    def practice(user_id: uuid.UUID = Depends(ratelimit.rate_limited_user_id("practice"))):
+        return {"user": str(user_id)}
+
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(user_id=uid, role="authenticated")
+    try:
+        c = TestClient(app)
+        assert c.get("/api/v1/practice/next").json() == {"user": str(uid)}
+        r = c.get("/api/v1/practice/next")
+        assert r.status_code == 429 and r.json()["error"]["details"]["bucket"] == "practice"
+    finally:
+        set_env(RATE_LIMIT_PRACTICE_PER_10MIN=None)
+        ratelimit.limiter.reset()
+    with pytest.raises(ValueError):
+        ratelimit.rate_limited("bogus")
