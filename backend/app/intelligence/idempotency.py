@@ -36,7 +36,13 @@ from uuid import UUID
 
 from sqlalchemy import text
 
-LEASE_S = 180  # longer than the worst-case learn pipeline (2 LLM calls x 60 s timeout + retrieval)
+# NOT an upper bound on the pipeline. Worst case per LLM task: 60 s timeout x 3 SDK attempts
+# x 2 (repair retry) ~ 6 min, and learn has 2-3 tasks. A live-but-slow request can therefore
+# be reclaimed. Required when wiring /learn (D-047): the terminal write is fenced on the
+# attempt_count this request claimed (UPDATE ... WHERE attempt_count = :mine AND
+# status = 'in_progress'); a request whose fence fails discards its result. Memory writes stay
+# idempotent on (source_type, source_id[, misconception_id]) unique constraints.
+LEASE_S = 180
 REPLAYABLE = {"completed", "ungrounded", "clarify"}
 
 Decision = Literal["replay", "conflict", "in_progress", "reclaim"]
