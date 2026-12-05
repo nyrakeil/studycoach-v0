@@ -180,6 +180,12 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - `app/llm` is the only package that imports `anthropic` (test-enforced); v0's `claude_json` gets its client from `app.llm.client.get_client`.
 - Upgrading to SDK 1.x stays optional (typed `output_config`, `messages.parse`). It would switch the API version to `2026-10-21`, which rejects `temperature` on every model.
 
+**D-027 · 2026-12-05 · Accepted — v1 auth, CORS and error envelope (A-012, A-013, A-018).**
+- **Auth:** JWKS only, with an algorithm allowlist (`ES256`; `RS256` only for a JWKS key that declares it). The header `alg` must equal the key's `alg`. HS256 and `none` are rejected outright, and no shared secret is configured, so HS/RS key confusion is impossible. Required claims: `exp`, `sub` (UUID), `iss` = `<SUPABASE_URL>/auth/v1`, `aud` = `authenticated`, `role` = `authenticated`. Leeway 10 s. JWKS cache 10 min; refetch for an unknown `kid` at most every 30 s; JWKS unreachable → 503. Supersedes the planned `SUPABASE_JWT_ALGORITHMS`/`SUPABASE_JWT_SECRET` settings.
+- **CORS:** exact-origin allowlist (`CORS_ALLOWED_ORIGINS`) plus an optional full-match regex; `allow_credentials=false` (Bearer tokens, no cookies). The default is localhost only, which **replaces v0's `*`**: the production Render service must set the frontend origin(s) before the next deploy, or the live frontend's requests are blocked.
+- **Errors:** handlers are path-aware. `/api/v1/*` gets the envelope; v0 keeps `{"detail"}`. v0 validation errors no longer echo submitted values either.
+- **Request IDs:** a pure ASGI middleware echoes a well-formed `X-Request-ID` (`[A-Za-z0-9._-]{1,64}`) or generates a UUID.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

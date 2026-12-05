@@ -34,11 +34,11 @@ uvicorn main:app --reload --port 8000     # http://127.0.0.1:8000/docs
 | `ANTHROPIC_MODEL` | no | existing on `develop` | Default `claude-sonnet-5-5`. Empty means the default. Unknown models get minimal parameters |
 | `ENVIRONMENT` | no | existing | `development` / `production` |
 | `DEMO_USER_ID` | no | existing | v0 demo helper. In v1, the Supabase user ID of the demo account (used by the reset script) |
-| `SUPABASE_URL` | v1 auth | planned (A-012) | `https://<project-ref>.supabase.co`, used for `iss` and JWKS |
-| `SUPABASE_JWT_AUDIENCE` | no | planned | Default `authenticated` |
-| `SUPABASE_JWT_ALGORITHMS` | v1 auth | planned | e.g. `ES256` or `RS256`; `HS256` only for a legacy secret project (S-002) |
-| `SUPABASE_JWT_SECRET` | only if HS256 | planned | Legacy shared secret. Leave unset with JWKS |
-| `CORS_ALLOWED_ORIGINS` | v1 | planned (A-013) | Comma-separated, e.g. `http://localhost:3000,https://studycoach-v0-p294.vercel.app` |
+| `SUPABASE_URL` | v1 auth | **implemented (A-012)** | `https://<project-ref>.supabase.co`, used for `iss` and the JWKS. Unset → v1 endpoints return 503 |
+| `SUPABASE_JWT_AUDIENCE` | no | implemented | Default `authenticated` |
+| ~~`SUPABASE_JWT_ALGORITHMS`, `SUPABASE_JWT_SECRET`~~ | — | dropped (D-027) | The project uses ES256 via JWKS; HS256 is never accepted, so no secret is configured |
+| `CORS_ALLOWED_ORIGINS` | yes in production | **implemented (A-013)** | Comma-separated exact origins. Default `http://localhost:3000,http://127.0.0.1:3000`. **Render must list the production frontend origin before the next deploy** (A-006) |
+| `CORS_ALLOWED_ORIGIN_REGEX` | no | implemented | Full-match regex for preview origins, e.g. one Vercel project's preview URLs |
 | `LEGACY_V0_ROUTES_ENABLED` | no | planned (A-034) | `true` until cutover |
 | `RATE_LIMIT_LEARN_PER_10MIN`, `RATE_LIMIT_UPLOADS_PER_DAY` | no | planned (A-019) | Defaults 20 / 10 |
 | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` | v1 RAG | planned (B-013) | e.g. `fastembed` / `BAAI/bge-small-en-v1.5` (D-007) |

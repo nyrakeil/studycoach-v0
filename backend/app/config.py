@@ -25,12 +25,29 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
     anthropic_model: str = Field(default=DEFAULT_ANTHROPIC_MODEL, alias="ANTHROPIC_MODEL")
 
+    # --- v1 auth (A-012, D-005/D-022): Supabase project URL, e.g. https://<ref>.supabase.co
+    supabase_url: str | None = Field(default=None, alias="SUPABASE_URL")
+    # Expected `aud` claim of Supabase user access tokens.
+    supabase_jwt_audience: str = Field(default="authenticated", alias="SUPABASE_JWT_AUDIENCE")
+
+    # --- CORS (A-013): comma-separated exact origins; optional regex for Vercel previews.
+    cors_allowed_origins: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000", alias="CORS_ALLOWED_ORIGINS"
+    )
+    cors_allowed_origin_regex: str | None = Field(default=None, alias="CORS_ALLOWED_ORIGIN_REGEX")
+
     # These are the ones crashing you right now (Render env vars)
     environment: str = Field(default="development", alias="ENVIRONMENT")
     demo_user_id: str = Field(
         default="00000000-0000-0000-0000-000000000001",
         alias="DEMO_USER_ID",
     )
+
+
+    def cors_origins(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_allowed_origins.split(",") if o.strip()]
+
+    # --- B settings ---
 
 
 @lru_cache

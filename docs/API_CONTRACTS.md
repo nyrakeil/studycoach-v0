@@ -20,7 +20,9 @@ Status: draft v1 (2026-12-05).
 - Taxonomy IDs are course-scoped: course `llm`, concept `llm.sdpa`, misconception `llm.sdpa.scaling_for_efficiency`. Diagnosis and assessment outputs are rejected unless their IDs belong to the request's `course_id`.
 - **v0 (IMPLEMENTED, legacy):** unauthenticated, take `user_id`. Kept until the frontend cutover (A-034), then disabled in production with `LEGACY_V0_ROUTES_ENABLED=false` (PROPOSED setting).
 
-### 1.1 Error envelope (PROPOSED for v1; v0 uses FastAPI's `{"detail": ...}`)
+### 1.1 Error envelope (**implemented**, A-018: `app/core/errors.py`; v0 keeps FastAPI's `{"detail": ...}`)
+
+Raise `app.core.errors.APIError(status, code, message)` (or `not_found()`, `unauthenticated()`) from v1 code; `LLMError`, `SQLAlchemyError`, validation and unexpected errors are mapped automatically. `X-Request-ID` is set on every response. Validation `details.errors` carry `loc`, `msg` and `type` only, never the submitted values.
 
 ```json
 { "error": { "code": "llm_unavailable", "message": "Human-readable, no internals", "request_id": "…", "details": {} } }
@@ -37,7 +39,8 @@ Status: draft v1 (2026-12-05).
 | 422 | `validation_error` | Pydantic request validation (`details.errors`) |
 | 429 | `rate_limited` | Per-user limit (learn and submissions 20 per 10 min, uploads 10 per day; `Retry-After` header) or upstream 429 |
 | 502 | `llm_output_invalid` | Refused, truncated or invalid LLM output after the repair retry |
-| 503 | `llm_unavailable` / `dependency_unavailable` | LLM, embedding or DB unavailable |
+| 500 | `internal_error` | Unexpected error (message is generic; details are logged server-side only) |
+| 503 | `llm_unavailable` / `dependency_unavailable` | LLM, embedding, auth (JWKS) or DB unavailable |
 
 **Insufficient grounding, low confidence and unclassified are not errors.** They return 200 with an explicit `status`.
 
@@ -64,7 +67,7 @@ Errors (A-003): any `SQLAlchemyError` → **503** `{"detail": "Database unavaila
 
 ### 3.1 Identity — owner A
 
-`GET /api/v1/me` → `200 {user_id, email, role}`. Use it as the frontend's auth check.
+`GET /api/v1/me` → `200 {user_id, email, role}`. Use it as the frontend's auth check. **Implemented (A-012).** Auth dependency for every v1 endpoint: `app.core.auth.get_current_user` → `CurrentUser(user_id, email, role)`; B's tests override it with `app.dependency_overrides[get_current_user]`.
 
 ### 3.2 Documents — owner B
 
