@@ -36,6 +36,7 @@ Earlier StudyCoach v0 work (before 2026-12-05): **not recorded here**. Developer
 
 | Date | Tool / model | Purpose | Affected components | AI output used | Human verification | Commit(s) |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 2026-12-05 | Claude Code (Claude Opus 5.5) | Local dev environment setup (venv, Docker pgvector DB, env files); diagnose Python 3.13/3.14 incompatibilities | Local machine only (no repo files) | Commands and analysis | Developer B confirmed the environment notes (port, PYTHONUTF8, Python 3.11) | — |
+| 2026-12-05 | Claude Code (Claude Opus 5.5) | S-003 (B part): review B contract files; write `stubs/knowledge.py`, `stubs/learning.py` and their tests | `app/contracts/{assessment,retrieval,knowledge,mastery}.py`, `app/stubs/{knowledge,learning}.py`, `tests/knowledge/`, `tests/learning/`, docs | Code and tests (AI-written) | Offline pytest run by the AI (181 passed incl. migration tests). Human review of the diff: **pending** | S-003 B commit |
 
 Developer B's technical audit (11 findings) and refinements were given to Developer A's Claude Code session as input on 2026-12-05. Developer B records whether AI tools were used to produce them.

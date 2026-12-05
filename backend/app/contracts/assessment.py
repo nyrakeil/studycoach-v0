@@ -1,4 +1,4 @@
-# Owner: B. Transcribed by A from API_CONTRACTS §3.6 for S-003; B may change it (with A's 👍).
+# Owner: B. Transcribed by A from API_CONTRACTS §3.6 for S-003; reviewed by B (S-003). Changes need A's 👍.
 """Assessment contracts. The public view never carries expected_answer or rubric."""
 from __future__ import annotations
 
@@ -58,3 +58,14 @@ class SubmissionResult(ContractModel):
     criteria_met: list[str] = []
     mastery: MasteryChange
     recommendation: Recommendation
+
+
+# ---- failure types of learning.assessment / learning.grading (API_CONTRACTS §4.8) ----
+# Shared so callers (orchestrator, API) can handle them without importing B internals.
+
+class AssessmentNotFound(LookupError):
+    """Unknown assessment, or one owned by another user (the API maps both to 404)."""
+
+
+class IdempotencyConflict(ValueError):
+    """Same idempotency key reused with a different answer (the API maps it to 409)."""

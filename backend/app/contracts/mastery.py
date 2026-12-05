@@ -1,4 +1,4 @@
-# Owner: B. Transcribed by A from API_CONTRACTS §4.7 for S-003; B may change it (with A's 👍).
+# Owner: B. Transcribed by A from API_CONTRACTS §4.7 for S-003; reviewed by B (S-003). Changes need A's 👍.
 """BKT mastery contract (API_CONTRACTS §4.7, D-010)."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-# Owner: B. Transcribed by A from API_CONTRACTS §4.3 for S-003; B may change it (with A's 👍, as for any contract).
+# Owner: B. Transcribed by A from API_CONTRACTS §4.3 for S-003; reviewed by B (S-003). Changes need A's 👍.
 """Retrieval and grounding contracts (API_CONTRACTS §4.3)."""
 from __future__ import annotations
 
