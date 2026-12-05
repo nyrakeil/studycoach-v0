@@ -219,3 +219,8 @@ __pycache__/
 Thumbs.db
 
 .env.local
+
+# --- B (B-004, D-016): course PDFs and private evaluation material never enter the public repo ---
+*.pdf
+backend/eval/private/*
+!backend/eval/private/README.md
