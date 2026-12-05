@@ -142,3 +142,53 @@ def db_session(pg_engine):
         session.close()
         outer.rollback()
         conn.close()
+
+
+def _pending_revisions():
+    """B revisions in migrations/pending that are not (yet) in Alembic's chain (D-024 #1)."""
+    import importlib.util
+    import pathlib
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    cfg = Config(os.path.join(BACKEND_DIR, "alembic.ini"))
+    known = {r.revision for r in ScriptDirectory.from_config(cfg).walk_revisions()}
+    mods = []
+    for path in sorted(pathlib.Path(BACKEND_DIR, "migrations", "pending").glob("0*.py")):
+        spec = importlib.util.spec_from_file_location(f"pending_{path.stem}", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if mod.revision not in known:
+            mods.append(mod)
+    return mods
+
+
+@pytest.fixture(scope="module")
+def b_pending_schema(pg_engine):
+    """Apply pending B migrations (their real upgrade()) on the disposable test DB for one test module,
+    then downgrade them, so A's migration tests always see a clean chain. While A's 0003 is not merged,
+    a minimal stand-in `misconceptions(id)` table is created for 0005's foreign key and dropped afterwards."""
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import text
+
+    mods = _pending_revisions()
+    stand_in = False
+    with pg_engine.begin() as conn:
+        if mods and conn.execute(text("select to_regclass('misconceptions')")).scalar() is None:
+            conn.execute(text("CREATE TABLE misconceptions (id text PRIMARY KEY)"))  # test-only stand-in
+            stand_in = True
+        with Operations.context(MigrationContext.configure(conn)):
+            for mod in mods:
+                mod.upgrade()
+    try:
+        yield [m.revision for m in mods]
+    finally:
+        with pg_engine.begin() as conn:
+            with Operations.context(MigrationContext.configure(conn)):
+                for mod in reversed(mods):
+                    mod.downgrade()
+            if stand_in:
+                conn.execute(text("DROP TABLE misconceptions"))
+

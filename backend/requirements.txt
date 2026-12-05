@@ -14,3 +14,7 @@ alembic==1.20.1
 pypdf==7.2.0
 # taxonomy YAML (B-002/B-010; also used by app/intelligence/taxonomy.py, previously only transitive)
 PyYAML==6.0.4
+# B-011/B-014 pgvector SQLAlchemy type
+pgvector==0.5.1
+# B-013 local embeddings (D-026); imported only by app/knowledge/embeddings.py, model loaded lazily
+fastembed==0.9.1

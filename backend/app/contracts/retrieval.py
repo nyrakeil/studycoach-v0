@@ -34,3 +34,9 @@ class CitationReport(ContractModel):
     status: Literal["grounded", "partially_grounded", "ungrounded"]
     valid: list[Citation]
     invalid: list[Citation]
+
+
+class RetrievalUnavailable(RuntimeError):
+    """retrieve() could not run (embedding model or database unavailable). This is a FAILURE,
+    never an 'insufficient' result: callers take the error branch (API: 503 dependency_unavailable)
+    and write no learning evidence. Additive (B, 2026-12-06)."""
