@@ -1,13 +1,16 @@
 # backend/app/services/drill_service.py
 
+import logging
 import uuid
 from typing import Any, Dict, Optional
 
 from sqlalchemy.orm import Session
 
 from app.models import MemoryUnit
-from app.services.claude_json import call_claude_json
+from app.services.claude_json import ClaudeResponseError, call_claude_json
 from app.services.exam_context import normalize_exam_context, exam_style_instructions
+
+logger = logging.getLogger(__name__)
 
 
 def build_drill_from_pattern(
@@ -63,7 +66,11 @@ def build_drill_from_pattern(
         "Rubric must be short: what earns full credit.\n"
     )
 
-    data = call_claude_json(system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.2)
+    try:
+        data = call_claude_json(system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.2)
+    except ClaudeResponseError as e:
+        logger.warning("drill_agent: LLM response unusable (reason=%s); using deterministic fallback", e.reason)
+        data = None
 
     # Minimal validation + deterministic fallback
     if not isinstance(data, dict) or "drill" not in data:

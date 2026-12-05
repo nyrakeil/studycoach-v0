@@ -3,6 +3,9 @@ from functools import lru_cache
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Claude Sonnet 5.5: the official replacement for the retired claude-sonnet-4-20250514.
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
+
 
 class Settings(BaseSettings):
     # IMPORTANT:
@@ -20,6 +23,7 @@ class Settings(BaseSettings):
 
     # Optional
     anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
+    anthropic_model: str = Field(default=DEFAULT_ANTHROPIC_MODEL, alias="ANTHROPIC_MODEL")
 
     # These are the ones crashing you right now (Render env vars)
     environment: str = Field(default="development", alias="ENVIRONMENT")

@@ -67,6 +67,10 @@ class OrchestrateDiagnoseOut(BaseModel):
     exam_context: str = "none"
     exam_trap: Optional[str] = None
 
+    # True when the diagnosis is the deterministic fallback, not LLM output.
+    llm_fallback: bool = False
+    fallback_reason: Optional[str] = None
+
 
 @router.post("/diagnose", response_model=OrchestrateDiagnoseOut)
 def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Depends(get_db)):
@@ -113,6 +117,8 @@ def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Dep
         lite_mode=bool(result.get("lite_mode", False)),
         exam_context=str(result.get("exam_context") or "none"),
         exam_trap=result.get("exam_trap"),
+        llm_fallback=bool(result.get("llm_fallback", False)),
+        fallback_reason=result.get("fallback_reason"),
     )
 
 

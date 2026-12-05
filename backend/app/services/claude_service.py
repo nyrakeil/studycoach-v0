@@ -2,6 +2,7 @@ import json
 from typing import Any, Dict, Optional, List
 
 from app.config import get_settings
+from app.services.claude_json import call_claude_json
 
 
 def _safe_json_loads(text: str) -> Dict[str, Any]:
@@ -50,11 +51,6 @@ def diagnose_with_claude(
             },
         }
 
-    # Lazy import so app still runs even if package issues until used
-    from anthropic import Anthropic
-
-    client = Anthropic(api_key=settings.anthropic_api_key)
-
     system = (
         "You are Study Coach. Diagnose the student's answer precisely.\n"
         "You MUST output ONLY valid JSON. No markdown. No commentary.\n"
@@ -94,19 +90,12 @@ def diagnose_with_claude(
         f"INPUT:\n{json.dumps(user_payload, ensure_ascii=False)}"
     )
 
-    # ✅ IMPORTANT: correct argument name is `system` (NOT systemC)
-    msg = client.messages.create(
-        model="claude-sonnet-4-20250514",
+    # Model (ANTHROPIC_MODEL), model-specific parameters and stop_reason checks
+    # are handled centrally. Raises ClaudeResponseError on refused, truncated,
+    # empty or non-JSON replies.
+    return call_claude_json(
+        system=system,
+        prompt=prompt,
         max_tokens=700,
         temperature=0.2,
-        system=system,
-        messages=[{"role": "user", "content": prompt}],
     )
-
-    # Anthropic SDK returns content blocks
-    text = ""
-    for block in msg.content:
-        if getattr(block, "type", None) == "text":
-            text += block.text
-
-    return _safe_json_loads(text)

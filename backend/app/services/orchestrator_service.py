@@ -1,5 +1,6 @@
 # backend/app/services/orchestrator_service.py
 
+import logging
 import uuid
 import time
 from typing import Any, Dict, Optional, Tuple, List
@@ -9,13 +10,15 @@ from sqlalchemy.orm import Session
 from app.models import Attempt
 from app.services.memory_service import get_recent_memories, upsert_memory_unit
 from app.services.patterns import derive_pattern_key
-from app.services.claude_json import call_claude_json
+from app.services.claude_json import ClaudeResponseError, call_claude_json
 from app.services.drill_service import build_drill_from_pattern
 from app.services.exam_context import (
     normalize_exam_context,
     exam_style_instructions,
     exam_trap_hint,
 )
+
+logger = logging.getLogger(__name__)
 
 def _now_ms() -> float:
     return time.perf_counter() * 1000.0
@@ -30,8 +33,12 @@ def _fallback_diagnosis(
     user_answer: str,
     correct_answer: Optional[str],
     exam_context: str,
+    reason: str = "llm_unavailable",
 ) -> Dict[str, Any]:
     # deterministic + judge-friendly, no LLM needed
+    # reason: api_key_missing, llm_error, refusal, max_tokens, empty_response,
+    #         invalid_json, invalid_schema, ...
+    logger.warning("diagnosis_agent: using deterministic fallback (reason=%s)", reason)
     ca = (correct_answer or "").strip()
     has_ca = bool(ca)
 
@@ -40,21 +47,21 @@ def _fallback_diagnosis(
             "Compare your steps to the correct answer. Identify the first step where your operation changes the equation incorrectly. "
             "Redo using the inverse operation and re-check the final value."
         )
-        root = "LLM unavailable (missing/invalid ANTHROPIC_API_KEY). Using deterministic fallback."
+        root = f"LLM unavailable ({reason}). Using deterministic fallback."
         one_ex = "Example: If x − 3 = 10, then x = 13 (add 3 to both sides)."
         mistake_type = "fallback_mode"
-        summary = "Fallback used (LLM key missing)."
-        meta = {"fallback": True, "has_correct_answer": True, "exam_context": exam_context}
+        summary = f"Fallback used ({reason})."
+        meta = {"fallback": True, "fallback_reason": reason, "has_correct_answer": True, "exam_context": exam_context}
     else:
         corrected = (
             "No correct answer provided. Try isolating the variable using inverse operations and verify by substitution. "
             "If the result doesn’t satisfy the original equation, your transformation step is wrong."
         )
-        root = "LLM unavailable + correct answer missing. Using deterministic fallback."
+        root = f"LLM unavailable ({reason}) + correct answer missing. Using deterministic fallback."
         one_ex = "Example: If 2x = 18, then x = 9 (divide both sides by 2)."
         mistake_type = "fallback_mode_no_ca"
         summary = "Fallback used; no correct answer given."
-        meta = {"fallback": True, "has_correct_answer": False, "exam_context": exam_context}
+        meta = {"fallback": True, "fallback_reason": reason, "has_correct_answer": False, "exam_context": exam_context}
 
     return {
         "mistake_type": mistake_type,
@@ -62,6 +69,9 @@ def _fallback_diagnosis(
         "corrected_reasoning": corrected,
         "one_example": one_ex,
         "memory_unit": {"summary": summary, "metadata": meta},
+        # Explicit marker: this is NOT an LLM-generated diagnosis.
+        "llm_fallback": True,
+        "fallback_reason": reason,
     }
 
 
@@ -127,12 +137,31 @@ def diagnosis_agent(
 
     try:
         data = call_claude_json(system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.2)
-    except Exception:
+    except ClaudeResponseError as e:
         return _fallback_diagnosis(
             question_text=question_text,
             user_answer=user_answer,
             correct_answer=correct_answer,
             exam_context=exam_context,
+            reason=e.reason,
+        )
+    except Exception as e:
+        return _fallback_diagnosis(
+            question_text=question_text,
+            user_answer=user_answer,
+            correct_answer=correct_answer,
+            exam_context=exam_context,
+            reason=f"llm_error:{type(e).__name__}",
+        )
+
+    if isinstance(data, dict) and data.get("fallback"):
+        # call_claude_json's no-key marker: {"error": ..., "fallback": True}
+        return _fallback_diagnosis(
+            question_text=question_text,
+            user_answer=user_answer,
+            correct_answer=correct_answer,
+            exam_context=exam_context,
+            reason="api_key_missing",
         )
 
     # If key missing / Claude down, call_claude_json returns {"error":..., "fallback": True}
@@ -143,6 +172,7 @@ def diagnosis_agent(
             user_answer=user_answer,
             correct_answer=correct_answer,
             exam_context=exam_context,
+            reason="invalid_schema",
         )
 
     needed = {"mistake_type", "root_cause", "corrected_reasoning", "one_example", "memory_unit"}
@@ -152,6 +182,7 @@ def diagnosis_agent(
             user_answer=user_answer,
             correct_answer=correct_answer,
             exam_context=exam_context,
+            reason="invalid_schema",
         )
 
     mu = data.get("memory_unit") or {}
@@ -161,6 +192,7 @@ def diagnosis_agent(
             user_answer=user_answer,
             correct_answer=correct_answer,
             exam_context=exam_context,
+            reason="invalid_schema",
         )
 
     # Ensure metadata is dict
@@ -215,7 +247,11 @@ def tutor_agent(
         "Checklist should be actionable.\n"
     )
 
-    data = call_claude_json(system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.2)
+    try:
+        data = call_claude_json(system=system, prompt=prompt, max_tokens=max_tokens, temperature=0.2)
+    except ClaudeResponseError as e:
+        logger.warning("tutor_agent: LLM response unusable (reason=%s); using deterministic fallback", e.reason)
+        data = None
 
     if not isinstance(data, dict) or "minimal_fix" not in data:
         return {
@@ -367,6 +403,8 @@ def orchestrate_diagnose(
             "lite_mode": bool(lite_mode),
             "exam_context": ctx,
             "exam_trap": exam_trap,
+            "llm_fallback": bool(diag.get("llm_fallback", False)),
+            "fallback_reason": diag.get("fallback_reason"),
         },
         attempt,
         memory_row,

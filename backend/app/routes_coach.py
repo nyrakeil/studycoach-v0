@@ -9,6 +9,7 @@ from app.database import get_db
 from app.models import Attempt
 from app.services.memory_service import get_recent_memories, upsert_memory_unit
 from app.services.claude_service import diagnose_with_claude
+from app.services.claude_json import ClaudeResponseError
 from app.services.patterns import derive_pattern_key
 
 router = APIRouter(prefix="/coach", tags=["coach"])
@@ -47,12 +48,16 @@ def diagnose(payload: DiagnoseIn, db: Session = Depends(get_db)):
     memories = get_recent_memories(db, user_uuid, limit=10)
 
     # 2) Call Claude
-    result: Dict[str, Any] = diagnose_with_claude(
-        question_text=payload.question_text,
-        user_answer=payload.user_answer,
-        correct_answer=payload.correct_answer,
-        memory_context=memories,
-    )
+    try:
+        result: Dict[str, Any] = diagnose_with_claude(
+            question_text=payload.question_text,
+            user_answer=payload.user_answer,
+            correct_answer=payload.correct_answer,
+            memory_context=memories,
+        )
+    except ClaudeResponseError as e:
+        # Refused / truncated / empty / non-JSON reply: fail before anything is saved.
+        raise HTTPException(status_code=502, detail=f"LLM response unusable: {e.reason}")
 
     required = ["mistake_type", "root_cause", "corrected_reasoning", "one_example", "memory_unit"]
     for k in required:
