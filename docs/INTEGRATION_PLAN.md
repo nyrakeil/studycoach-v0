@@ -28,13 +28,13 @@ Nothing below is executed without the approval named in its row.
 | Step | What | Who acts | Approval needed before acting |
 |---|---|---|---|
 | 1 | B agrees to the renumbering map (§4) in PR #3 or PR #2 | B | **B** |
-| 2 | Merge PR #2 (A) → `develop` (merge commit, no squash/rebase) | Human / A | **Human: explicit merge approval**; CI green on the head SHA |
+| 2 | Merge PR #2 (A) → `develop` (merge commit, no squash/rebase) | Human / A | **Done 2026-12-05T23:14Z** (human-approved): merge commit `23b01aa` = `a027032` (develop) + `d86befa` (PR head); CI green on `develop`; only Preview deployments were created, `main` unchanged at `87fe8a2` |
 | 3 | B renumbers D-024…D-030 → D-031…D-037 **on B's branch** (one commit, §4 script, grep check) | B | **B** (A never edits B's branch) |
 | 4 | B merges `origin/develop` into B's branch and resolves the 9 files with §2, plus the §2.10 follow-ups in B's files: `pg_engine` guard, UTF-8 in `bench_embeddings.py`, limiter switch, TokenCounter, 55432 | B (A pairs on A's files) | **B** for B's files; **A** for A's files (`main.py` A block, `.env.example` A lines, DECISIONS/TASK_BOARD A rows) |
 | 5 | A appends the reference updates on A's side (`errors.py`, `config.py`, `runners_a.py`, D-042 body → D-035/D-037) in a small PR to `develop` | A | A; B reviews |
 | 6 | Merge B's PR #3 → `develop` | Human / B | **Human: explicit merge approval**; CI green; §2 regression tests |
 | 7 | Migration PR: pending 0003–0006 → `versions/`; remove `b_pending_schema`; the 14 DB tests that CI skips today start running in CI (§5.2) | A+B | **S-004 sign-off by both A and B** (§7) |
-| 8 | Wiring PR: learn endpoint with the D-047 fence, real mastery provider, eval registration, regenerated types (§5.3–5.8) | A (B reviews) | B's review; CI incl. Postgres E2E |
+| 8 | Wiring PR: learn endpoint with the D-047 fence (**mandatory acceptance criterion before `/api/v1/learn` is exposed**, human decision 2026-12-06), real mastery provider, eval registration, regenerated types (§5.3–5.8) | A (B reviews) | B's review; CI incl. Postgres E2E |
 | 9 | Integrated memory/CPU benchmark (§8.1), local Docker only | B (A provides image) | None (no production); a FastEmbed final decision needs human approval |
 | 10 | Production (S-047): backup → `stamp 0001` → `upgrade head`; Render env; `develop` → `main` | Human | **Human, each step separately** |
 
@@ -341,8 +341,8 @@ git grep -nE 'D-0(2[4-9]|30)' origin/feature/learning-engine -- . ':!docs/DECISI
 | 2 | B's D-024…D-030 → D-031…D-037 | **Approved 2026-12-06**; collision check passed. **Waiting for B's agreement** |
 | 3 | Shared auth, limiter, envelope and generated contracts as the integration standard | **Approved 2026-12-06** |
 | 4 | FastEmbed stays provisional until the integrated backend passes the benchmark (§8.1) | **Approved 2026-12-06**. The final choice needs a new approval; hybrid-fallback production writes need approval each time |
-| 5 | Merging PR #2, then B's PR #3 | **Pending**: explicit approval per PR |
+| 5 | Merging PR #2, then B's PR #3 | PR #2 **merged** (`23b01aa`). PR #3 **pending**: explicit approval |
 | 6 | S-004 schema sign-off (§7), including 0003's idempotency columns | **Pending**: A and B; neither is implied |
-| 7 | Evaluation methodology (§6 item 6) | **Pending human review** |
+| 7 | Evaluation methodology (§6 item 6) | **Approved as revised 2026-12-06**: raw diagnostic accuracy stays separate from evidence-grounded confirmation metrics; simulated recurrence is labelled explicitly |
 | 8 | Production (S-047): backup → `stamp 0001` → `upgrade head`; Render `ENVIRONMENT=production` + CORS + `SUPABASE_URL`; backend and frontend together; `develop` → `main` | **Pending**: each step separately |
 | 9 | Failed Vercel project `studycoach-v0-djxq` | **Pending**: left untouched |
