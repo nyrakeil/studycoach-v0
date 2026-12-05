@@ -192,3 +192,34 @@ def b_pending_schema(pg_engine):
             if stand_in:
                 conn.execute(text("DROP TABLE misconceptions"))
 
+
+@pytest.fixture
+def llm_db(db_session):
+    """db_session with the llm concept taxonomy loaded (inside the rolled-back test transaction)."""
+    from app.knowledge.concepts import load_concepts
+    from app.knowledge.taxonomy_loader import sync_taxonomy
+
+    sync_taxonomy(db_session, load_concepts("llm"))
+    db_session.flush()
+    return db_session
+
+
+def make_graded_submission(db, *, user_id, concept_id="llm.sdpa", verdict="correct", kind="short_answer",
+                           course_id="llm"):
+    """Test helper: an assessment plus its submission row (what grading.submit writes before BKT)."""
+    import hashlib
+    import uuid as _uuid
+
+    from app.db.models_learning import Assessment, AssessmentSubmission
+
+    a = Assessment(user_id=user_id, course_id=course_id, concept_id=concept_id, kind=kind, question="q",
+                   expected_answer="e", rubric=["c"], status="graded")
+    db.add(a)
+    db.flush()
+    s = AssessmentSubmission(assessment_id=a.id, user_id=user_id, idempotency_key=_uuid.uuid4(), answer="a",
+                             answer_sha256=hashlib.sha256(b"a").hexdigest(), verdict=verdict,
+                             score=1.0 if verdict == "correct" else 0.0, feedback="f", criteria_met=[])
+    db.add(s)
+    db.flush()
+    return a, s
+

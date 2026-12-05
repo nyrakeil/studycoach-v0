@@ -82,7 +82,7 @@ class FastEmbedEmbedder:
 
     def __init__(self, model_id: str, *, cache_dir: str | None, batch_size: int, threads: int):
         self.model_id = model_id
-        self._cache_dir = cache_dir
+        self._cache_dir = cache_dir or None  # empty setting = fastembed default
         self._batch_size = max(1, batch_size)
         self._threads = max(1, threads)
         self._model = None
