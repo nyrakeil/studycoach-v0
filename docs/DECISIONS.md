@@ -256,6 +256,12 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - The local development database uses host port **55432**. 54322 is the Supabase CLI's local database port and clashed with it. CI keeps its service container on 5432.
 - Text file I/O names `encoding="utf-8"` (Windows defaults to cp1252); `scripts/export_openapi.py` writes LF line endings so the drift check is stable across OSes. `tests/test_encoding_audit.py` scans `app/`, `tests/`, `scripts/`, `migrations/` and `eval/` and fails on text I/O without an encoding. After the merge it will flag B's `eval/bench/bench_embeddings.py` (`open("/proc/self/status")`), which then needs `encoding="utf-8"`.
 
+**D-046 · 2026-12-06 · Accepted — Structured outputs verified live on SDK 0.34.2 (M4).**
+- `scripts/live_check_structured.py --live` sent one diagnosis and one explanation request through the production code path (`call_structured`), with `extra_body.output_config = {effort: "low", format: json_schema}` and `thinking: between_tools` on `claude-sonnet-5-5`. Inputs were synthetic.
+- Both requests were accepted (HTTP 200, `stop_reason: end_turn`), both outputs validated against the Pydantic models on the **first attempt** (no repair turn, no SDK retry), and both passed the deterministic checks: the diagnosis mapped to a taxonomy ID with one valid evidence chunk; the explanation's two citations were both retrieved chunks.
+- Measured: diagnosis 3,899 ms, 3,913 input / 245 output tokens; explanation 5,733 ms, 1,205 input / 561 output tokens. Total 2 requests, 5,118 / 806 tokens. Record: `docs/verification/m4_structured_outputs_2026-12-06.json`.
+- Not covered by this check: other models in `claude_models._PROFILES`, refusal and truncation on the live API (covered offline), and answer quality (that is evaluation, not this check).
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
