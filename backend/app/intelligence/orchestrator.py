@@ -28,13 +28,27 @@ from app.contracts.orchestration import (
     DiagnosisOut, ExplanationOut, GroundingInfo, Intervention, LearnerContext, LearnRequest, LearnResponse,
     PolicySignals,
 )
+import httpx
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.contracts.retrieval import RetrievalResult
 from app.core.errors import APIError, llm_api_error
 from app.intelligence import diagnosis as diagnosis_mod
 from app.intelligence import explain as explain_mod
 from app.intelligence import policy
 
+try:  # B's additive contract (provisionally approved, D-044): infrastructure failure, NOT "insufficient"
+    from app.contracts.retrieval import RetrievalUnavailable
+except ImportError:  # until feature/learning-engine is merged
+    class RetrievalUnavailable(RuntimeError):  # type: ignore[no-redef]
+        """Placeholder with the same meaning as B's class; replaced by the import after the merge."""
+
 logger = logging.getLogger(__name__)
+
+# Errors that mean "a dependency is down" -> 503. Anything else is a bug -> 500 (review L4, D-044).
+DEPENDENCY_ERRORS: tuple[type[BaseException], ...] = (
+    RetrievalUnavailable, SQLAlchemyError, httpx.HTTPError, ConnectionError, TimeoutError, OSError,
+)
 
 ASSESSED_INTERVENTIONS = {"explain_and_check", "targeted_contrast", "prerequisite_remediation"}
 
@@ -77,7 +91,13 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
     def fail(step: str, exc: Exception) -> APIError:
         """Roll back learning writes; keep only the failed attempt + trace (never an observation)."""
         db.rollback()
-        kind = exc.kind if isinstance(exc, LLMError) else "dependency"
+        if isinstance(exc, LLMError):
+            kind = exc.kind
+        elif isinstance(exc, DEPENDENCY_ERRORS):
+            kind = "dependency"
+        else:
+            kind = "internal"
+            logger.exception("learn: unexpected error in step %s", step)
         trace.step(step, decision="failed", data={"error": kind})
         try:
             svc.record_attempt(db, user_id=user_id, course_id=course, request=req, status="failed",
@@ -90,8 +110,10 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
         details = {"trace_id": str(trace.trace_id)}
         if isinstance(exc, LLMError):
             return llm_api_error(exc, details=details)
-        return APIError(503, "dependency_unavailable", "A required service is unavailable. Please retry.",
-                        details=details)
+        if kind == "dependency":
+            return APIError(503, "dependency_unavailable", "A required service is unavailable. Please retry.",
+                            details=details)
+        return APIError(500, "internal_error", "Internal server error", details=details)
 
     # 1) Retrieve + grounding check
     try:
@@ -187,10 +209,13 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
     if (intervention.type in ASSESSED_INTERVENTIONS and target
             and grounding_status in ("grounded", "partially_grounded")):
         try:
-            assessment = svc.generate_assessment(
-                db, user_id=user_id, course_id=course, concept_id=target,
-                target_misconception_id=diag.misconception_id if diag and target == diag.concept_id else None,
-                retrieval=retrieval)
+            # SAVEPOINT: a failed generation (incl. a DB error inside B's code) is rolled back
+            # on its own and cannot poison the transaction holding the attempt and observation.
+            with db.begin_nested():
+                assessment = svc.generate_assessment(
+                    db, user_id=user_id, course_id=course, concept_id=target,
+                    target_misconception_id=diag.misconception_id if diag and target == diag.concept_id else None,
+                    retrieval=retrieval)
             trace.step("generate_assessment", decision="created")
         except Exception as exc:
             logger.warning("learn: assessment generation failed (%s)", type(exc).__name__)

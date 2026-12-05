@@ -115,3 +115,10 @@ def test_taxonomy_interface():
     assert not taxonomy.validate(None, concept_id="bio.cells", misconception_id=None)
     assert all(m.concept_id == "llm.rag" for m in taxonomy.candidates(None, course_id="llm", concept_ids=["llm.rag"]))
     assert taxonomy.candidates(None, course_id="../x", concept_ids=[]) == []
+
+
+def test_confirmed_requires_retrieved_evidence():
+    reply(evidence_chunk_ids=[])
+    assert run().status == "low_confidence"
+    reply(evidence_chunk_ids=[str(uuid.uuid4())])  # cites a chunk that was not retrieved
+    assert run().status == "low_confidence"

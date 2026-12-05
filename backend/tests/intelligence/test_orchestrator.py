@@ -37,6 +37,8 @@ class World:
     def __init__(self):
         istub.reset()
         self.db = mock.MagicMock()
+        # A real SAVEPOINT context re-raises; a MagicMock __exit__ would swallow the exception.
+        self.db.begin_nested.return_value.__exit__.return_value = False
         self.attempts = []
         self.retrieval = GOOD_RETRIEVAL
         self.diagnosis = CONFIRMED
@@ -210,12 +212,38 @@ def test_explanation_failure_rolls_back_observation(w):
     assert w.attempts[-1]["status"] == "failed" and w.trace.status == "failed"
 
 
-def test_retrieval_failure_is_503(w):
-    w.retrieval = RuntimeError("embedding service down")
+def test_retrieval_unavailable_is_503_never_ungrounded(w):
+    from app.intelligence.orchestrator import RetrievalUnavailable
+    w.retrieval = RetrievalUnavailable("embedding service down")
     with pytest.raises(APIError) as e:
         w.learn()
     assert e.value.status == 503 and e.value.code == "dependency_unavailable"
     assert "embedding" not in e.value.message
+    assert [a["status"] for a in w.attempts] == ["failed"] and w.trace.status == "failed"
+    assert istub._observations == {} and istub._unverified == {}
+
+
+def test_insufficient_retrieval_is_ungrounded_not_error(w):
+    w.retrieval = GOOD_RETRIEVAL.model_copy(update={"sufficient": False, "reason": "low_similarity"})
+    r = w.learn()
+    assert r.status == "ungrounded" and [a["status"] for a in w.attempts] == ["ungrounded"]
+    assert "diagnose" not in w.calls
+
+
+@pytest.mark.parametrize("exc", [OSError("disk"), TimeoutError()])
+def test_infrastructure_errors_are_503(w, exc):
+    w.retrieval = exc
+    with pytest.raises(APIError) as e:
+        w.learn()
+    assert e.value.status == 503
+
+
+def test_programming_error_is_500_with_failed_trace(w):
+    w.retrieval = KeyError("bug")
+    with pytest.raises(APIError) as e:
+        w.learn()
+    assert e.value.status == 500 and e.value.code == "internal_error"
+    assert w.trace.status == "failed" and w.trace.steps[-1].data == {"error": "internal"}
 
 
 def test_ungrounded_explanation_gets_no_assessment(w):
@@ -230,6 +258,19 @@ def test_assessment_failure_degrades(w):
     r = w.learn()
     assert r.status == "completed" and r.assessment is None
     assert w.trace.steps[-1].decision == "failed"
+
+
+def test_assessment_db_error_is_isolated_by_savepoint(w):
+    from sqlalchemy.exc import OperationalError
+    w.assessment_error = OperationalError("INSERT", {}, Exception("x"))
+    r = w.learn()
+    assert r.status == "completed" and r.assessment is None
+    w.db.begin_nested.assert_called_once()
+    savepoint = w.db.begin_nested.return_value
+    # The context manager saw the exception, i.e. the savepoint was rolled back, then we committed.
+    exc_type = savepoint.__exit__.call_args.args[0]
+    assert exc_type is OperationalError and w.db.commit.called
+    assert w.trace.steps[-1].step == "generate_assessment" and w.trace.steps[-1].decision == "failed"
 
 
 # ---- A-023 explain(): citation validation ---------------------------------

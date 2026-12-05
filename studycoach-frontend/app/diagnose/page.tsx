@@ -6,6 +6,7 @@ import { Shell } from "@/components/Shell";
 import { Button, Card, Pill, Select, TextArea } from "@/components/UI";
 import { supabase } from "@/lib/supabaseClient";
 import { fetchJson } from "@/lib/api";
+import type { components } from "@/lib/api-types";
 import {
   Clock,
   Flame,
@@ -17,43 +18,9 @@ import {
 } from "lucide-react";
 import { DrillRenderer } from "@/components/DrillRenderer";
 
-type AuditStep = {
-  step: string;
-  ms: number;
-  path?: string | null;
-  pattern_key?: string | null;
-  frequency?: number | null;
-};
-
-type DiagnoseOut = {
-  path: string;
-  mistake_type: string;
-  root_cause: string;
-  corrected_reasoning: string;
-  one_example: string;
-  minimal_fix: string;
-  checklist: string[];
-  pattern_key: string;
-  pattern_frequency: number;
-  pattern_callout?: string | null;
-  // null when llm_fallback is true: fallback results are never saved (A-002)
-  attempt_id: string | null;
-  memory_unit_id: string | null;
-  drill?: any;
-  audit: AuditStep[];
-  lite_mode: boolean;
-  exam_context: string;
-  exam_trap?: string | null;
-  llm_fallback?: boolean;
-  fallback_reason?: string | null;
-};
-
-type AttemptRow = {
-  id: string;
-  question_text: string;
-  mistake_type?: string | null;
-  created_at: string;
-};
+// Generated from the backend OpenAPI schema (S-006); never hand-written (review L1).
+type DiagnoseOut = components["schemas"]["OrchestrateDiagnoseOut"];
+type AttemptRow = components["schemas"]["AttemptResponse"];
 
 const EXAM_OPTIONS = [
   { value: "none", label: "No exam context" },

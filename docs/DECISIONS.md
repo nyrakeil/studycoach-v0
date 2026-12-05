@@ -245,6 +245,12 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Idle keys are swept at most once per minute (fixes the O(n) scan after 10,000 keys, review L2).
 - **Limitations, accepted for the assignment:** in-process memory, correct only with one Render instance and one worker process; counts reset on restart or spin-down; a request is counted when admitted, so failed requests use budget. Move to Postgres or Redis before scaling out. Render's start command (worker count) has not been verified from the dashboard.
 
+**D-044 · 2026-12-06 · Provisional (A approves B's contract; final at merge) — Retrieval failure vs insufficient evidence; learn error classes; evidence rule.**
+- **`RetrievalUnavailable` (B, `app/contracts/retrieval.py`) is provisionally approved as a shared §4.3 contract exception.** Meaning: `retrieve()` could not run (embedding model or database down). It is an **infrastructure failure** → error branch (503 `dependency_unavailable`, failed attempt + trace, no observation, no mastery evidence). It is never mapped to "ungrounded". **Insufficient evidence** is a normal `RetrievalResult(sufficient=False, reason=…)` → 200 `status: "ungrounded"`, no diagnosis call. A's orchestrator imports the class when present (a placeholder with the same meaning is used until the merge). Approval becomes final when the integration tests in INTEGRATION_PLAN §3 pass.
+- `run_learn` failure classes (review L4): `LLMError` → its mapped status; `RetrievalUnavailable`, `SQLAlchemyError`, `httpx.HTTPError`, `ConnectionError`, `TimeoutError`, `OSError` → 503; anything else is a bug → 500 `internal_error`, logged with a stack trace. All three still roll back, record the failed attempt and trace, and write no observation.
+- Assessment generation runs inside a SAVEPOINT (`db.begin_nested()`), so a failure inside B's `generate` (including a DB error) is rolled back alone and the request still completes with `assessment: null` (review M2, first part).
+- A diagnosis is `confirmed` only with confidence ≥ 0.7 **and** at least one cited chunk that was actually retrieved; otherwise it stays `low_confidence` (unverified, never in stats). Refines D-028 (review L3).
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

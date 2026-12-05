@@ -103,7 +103,10 @@ def decide(out: DiagnosisLLMOut, *, course_id: str, cands: list[MisconceptionRef
         # other_error, or an ID the taxonomy doesn't contain / that doesn't match its concept.
         return DiagnosisResult(status="unclassified", concept_id=concept, confidence=out.confidence,
                                rationale=out.rationale, evidence_chunk_ids=evidence)
-    status: Any = "confirmed" if out.confidence >= CONFIRM_THRESHOLD else "low_confidence"
+    # A confirmed misconception needs evidence: at least one cited chunk that was actually
+    # retrieved (review L3, D-044). Without it the proposal is kept as low_confidence (unverified).
+    confident = out.confidence >= CONFIRM_THRESHOLD and bool(evidence)
+    status: Any = "confirmed" if confident else "low_confidence"
     return DiagnosisResult(status=status, concept_id=ref.concept_id, misconception_id=ref.misconception_id,
                            confidence=out.confidence, rationale=out.rationale, evidence_chunk_ids=evidence)
 
