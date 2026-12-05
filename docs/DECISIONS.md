@@ -9,7 +9,7 @@ One FastAPI service, one Next.js app, one Postgres. Orchestration is an explicit
 *Rationale:* two developers and 8 days; explicit code is easier to test, trace and evaluate.
 *Alternatives:* LangGraph or LangChain agents (extra abstraction and dependencies, harder to trace deterministically); microservices (operational overhead).
 
-**D-002 · 2026-12-05 · Accepted (live verification: TASK_BOARD A-005) — Model `claude-sonnet-5-5` via `ANTHROPIC_MODEL`.**
+**D-002 · 2026-12-05 · Accepted, live-verified 2026-12-05 (TASK_BOARD A-005) — Model `claude-sonnet-5-5` via `ANTHROPIC_MODEL`.**
 - `claude-sonnet-4-20250514` was retired on 2026-06-15. Per Anthropic's deprecation page, `claude-sonnet-5-5` is its official replacement, with retirement no sooner than 2027-09-28.
 - Per-model parameter profiles live in `services/claude_models.py`:
   - On Sonnet 5.5, `temperature` is never sent (a non-default value returns 400 on Claude 4.7 and later).

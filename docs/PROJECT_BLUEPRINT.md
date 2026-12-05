@@ -75,7 +75,7 @@ Two baselines are kept apart:
 | Tag | Commit | Meaning |
 |---|---|---|
 | `baseline-v0` | `87fe8a2` | Original pre-assignment application. Production still runs this; its model is retired |
-| `baseline-v0-restored` | commit on `develop` with the model-compatibility fixes | Created **only after the live Anthropic API verification passes** (A-005). See [TASK_BOARD](TASK_BOARD.md) for its current state |
+| `baseline-v0-restored` | `6b5a290` on `develop` | v0 plus the model-compatibility fixes. **Live Anthropic verification passed on 2026-12-05**: 1 call, HTTP 200, `stop_reason=end_turn`, valid JSON, 334/750 output tokens ([TASK_BOARD A-005](TASK_BOARD.md)). Not yet deployed (A-006) |
 
 ### 4.2 Components [V]
 

@@ -15,12 +15,12 @@ Deadline: before **2026-12-14**. Code freeze **2026-12-12 18:00**.
 |---|---|---|---|---|---|---|
 | S-001 | Workspace setup: docs, `develop`, feature branches, `baseline-v0` tag, `.env.example` files | A | P0 | — | Docs committed on `develop`; branches and tag pushed; `main` untouched | Done |
 | A-001 | Anthropic model migration: `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`), per-model parameter profiles, `stop_reason` handling, offline pytest suite in `backend/tests` | A | P0 | — | Committed on `develop` (`6b5a290`); `pytest` → 48 passed, 1 xfail | Done |
-| A-005 | Live Anthropic verification: one real call through the production diagnosis path, using the key in `backend/.env` (no key printed) | A | P0 | A-001 | Status 200, `stop_reason=end_turn`, JSON parsed, usage recorded; result written below | Pending |
-| A-005b | Tag `baseline-v0-restored` on the verified commit | A | P0 | A-005 passed | Annotated tag pushed; **not created unless A-005 passes** | Blocked (on A-005) |
+| A-005 | Live Anthropic verification: one real call through the production diagnosis path, using the key in `backend/.env` (no key printed) | A | P0 | A-001 | Status 200, `stop_reason=end_turn`, JSON parsed, usage recorded; result written below | Done |
+| A-005b | Tag `baseline-v0-restored` on the verified commit | A | P0 | A-005 passed | Annotated tag `baseline-v0-restored` → `6b5a290`, pushed | Done |
 | A-002 | **Fallback-memory contamination (code):** don't persist fallback or failed diagnoses as an Attempt diagnosis or memory unit in `/orchestrate/diagnose`. Same for the no-key path in `/coach/diagnose`. Make `attempt_id`/`memory_unit_id` optional in responses (additive), and show the fallback in the response | A | P0 | A-001 | The strict-xfail test `test_orchestrate_fallback_does_not_write_memory` passes (the xfail marker is removed); no `fallback_mode*` row is created in tests | Ready |
 | A-003 | Remaining v0 error handling: network and API errors in tutor and drill (no 500); `/orchestrate/drill` error handling; stop returning raw `str(e)` in 500 details; `/attempts` bad UUID → 400 | A | P0 | A-001 | Tests per path; no raw exception or model text in any response | Ready |
 | A-004 | **Fallback-memory contamination (data):** count `memory_units`/`attempts` rows created by fallbacks in production (read-only query); propose a cleanup (flag or delete) ⚠ | A | P0 | S-002 | Counts reported; cleanup executed only after approval, with a backup | Ready |
-| A-006 | Deploy restored v0 to production (merge `develop` → `main`) ⚠ | A | P0 | A-002, A-005 | Production `/orchestrate/diagnose` returns `llm_fallback=false` on a real question | Blocked (approval + A-002) |
+| A-006 | Deploy restored v0 to production (merge `develop` → `main`) ⚠ | A | P0 | A-002, A-005 ✓ | Production `/orchestrate/diagnose` returns `llm_fallback=false` on a real question | Blocked (approval + A-002) |
 | A-007 | v0 frontend: show a "fallback / LLM unavailable" banner when `llm_fallback=true` | A | P1 | A-001 | Banner shown; no misleading pattern callout | Ready |
 | A-008 | CI: GitHub Actions running backend `pytest` and frontend `tsc` + `build` on PRs to `develop` and `main` | A | P0 | A-001 | Green run on a PR | Ready |
 | A-009 | Alembic setup + revision `0001_baseline_v0` matching the production DDL (from a schema-only dump) | A | P0 | S-002 | `upgrade head` on an empty dev DB recreates the v0 tables; production plan is `stamp 0001` | Ready |
@@ -37,7 +37,23 @@ Deadline: before **2026-12-14**. Code freeze **2026-12-12 18:00**.
 
 ### A-005 live verification record
 
-Written by the verification run; see the Status column above.
+- Run: **2026-12-05**, through `orchestrator_service.diagnosis_agent`, the production `/orchestrate/diagnose` path with `lite_mode=false` and `max_tokens=750`.
+- Setup: key loaded from `backend/.env` by the app's settings and never printed; DB replaced by a placeholder; SDK retries off.
+
+| Item | Result |
+|---|---|
+| HTTP requests | 1 |
+| HTTP status | 200 |
+| API version header | `2023-06-01` (anthropic SDK 0.34.2) |
+| Request parameters | `model=claude-sonnet-5-5`, `max_tokens=750`, `thinking={"type":"between_tools"}`, `output_config={"effort":"low"}`, no `temperature` |
+| Response model | `claude-sonnet-5-5` |
+| `stop_reason` | `end_turn` |
+| Content blocks | `text` only (no thinking block) |
+| Usage | 428 input / 334 output tokens (416 below the 750 cap) |
+| JSON parsed and schema-valid | yes (`llm_fallback=false`); `mistake_type=algebra_error` |
+| Latency | 3.26 s |
+
+Not covered by this single call: the tighter lite-mode budgets (tutor 260, drill 380, diagnosis 520) and the `/coach/diagnose`, tutor and drill prompts. Truncation there is now detected (`stop_reason=max_tokens`) and handled. Watch for `fallback_reason=max_tokens` after deployment (A-006).
 
 ## Milestone 1 — Independent core engines (Dec 6–8)
 
