@@ -3,13 +3,18 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 
 from app.config import settings
 
-db_url = settings.database_url
 
-# Render/Supabase sometimes gives postgres:// or postgresql://
-if db_url.startswith("postgres://"):
-    db_url = db_url.replace("postgres://", "postgresql+psycopg://", 1)
-elif db_url.startswith("postgresql://"):
-    db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+def sqlalchemy_url(url: str) -> str:
+    """Render/Supabase give postgres:// or postgresql://; use the psycopg 3 driver."""
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+psycopg://", 1)
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return url
+
+
+db_url = sqlalchemy_url(settings.database_url)
 
 # hide_parameters: SQL errors and logs never include bound values (student text).
 engine = create_engine(db_url, pool_pre_ping=True, hide_parameters=True)
