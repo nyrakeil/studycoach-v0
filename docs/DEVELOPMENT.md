@@ -71,7 +71,7 @@ Use a **separate development database** for migrations and experiments. Never ru
 
 ```bash
 docker run -d --name studycoach-db -p 54322:5432 \
-  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=studycoach pgvector/pgvector:pg16
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=studycoach pgvector/pgvector:pg17
 # backend/.env:
 # DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/studycoach
 ```
@@ -82,16 +82,19 @@ Auth still comes from the Supabase project. Tokens are verified against its JWKS
 
 Create a second free Supabase project (the user does this; don't create paid resources) and enable `vector` under Database → Extensions. Then use its connection string and its Auth.
 
-## 5. Migrations (after A-009)
+## 5. Migrations (A-009)
 
 ```bash
 cd backend
-alembic upgrade head          # dev DB only
-alembic downgrade 0001        # verify reversibility
+alembic upgrade head          # dev DB only (DATABASE_URL from backend/.env)
+alembic downgrade base        # verify reversibility
 alembic upgrade head
+alembic upgrade head --sql    # render SQL without connecting
 ```
 
-Revision order and owners: [DATABASE_SCHEMA §6](DATABASE_SCHEMA.md#6-migration-ordering-and-ownership). Production steps (backup, `stamp 0001`, `upgrade head`) need explicit approval (S-047).
+- Config: `backend/alembic.ini`, `backend/migrations/`. The URL comes from `DATABASE_URL` through the app settings; it is never stored in `alembic.ini` or printed.
+- New revision: `alembic revision -m "<name>" --rev-id 000N` with the pre-assigned ID and `down_revision` from [DATABASE_SCHEMA §6](DATABASE_SCHEMA.md#6-migration-ordering-and-ownership). Fill in the `Owner:` line.
+- **Production guard:** with `ENVIRONMENT=production`, `env.py` refuses everything except `alembic stamp` unless `ALEMBIC_CONFIRM_PRODUCTION=yes` is set. Production steps (backup, `stamp 0001`, `upgrade head`) need explicit approval (S-047).
 
 ## 6. Seed data (after B-010)
 
@@ -106,8 +109,11 @@ Course PDFs for demos and evaluation are kept **outside the repository** (D-016)
 | Command | What it covers |
 |---|---|
 | `cd backend && python -m pytest` | Offline backend tests (LLM HTTP mocked, DB mocked). `tests/conftest.py` sets placeholder env and **never reads `.env`** |
+| `TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/studycoach_test python -m pytest tests/test_migrations.py` | Migration chain and v0 models on a real Postgres. **Disposable database only**: the test downgrades to `base`, dropping every table. Skipped when the variable is unset |
 | `cd studycoach-frontend && npx tsc --noEmit && npm run build` | Frontend type check + build |
-| CI (A-008) | Both of the above on every PR to `develop` and `main` |
+| CI (`.github/workflows/ci.yml`, A-008) | Backend pytest (with a pgvector Postgres service, so the migration tests run) and frontend `tsc` + build, on PRs to `develop`/`main` and pushes to `develop` and `feature/**`. Lint is not a gate yet (X-007) |
+
+To create the disposable test DB in the Option A container: `docker exec studycoach-db createdb -U postgres studycoach_test`.
 
 Live API checks (real Anthropic calls) run only for explicit verification or evaluation. Keep them few, and record the token usage in TASK_BOARD or the evaluation results.
 

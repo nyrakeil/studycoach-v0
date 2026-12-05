@@ -20,6 +20,12 @@ from app.services.exam_context import (
 
 logger = logging.getLogger(__name__)
 
+TUTOR_FALLBACK: Dict[str, Any] = {
+    "minimal_fix": "Apply the correct rule once, cleanly.",
+    "checklist": ["Identify the operation.", "Apply the inverse correctly."],
+}
+
+
 def _now_ms() -> float:
     return time.perf_counter() * 1000.0
 
@@ -145,7 +151,7 @@ def diagnosis_agent(
             exam_context=exam_context,
             reason=e.reason,
         )
-    except Exception as e:
+    except Exception as e:  # network / API errors (anthropic.APIError, httpx errors, ...)
         return _fallback_diagnosis(
             question_text=question_text,
             user_answer=user_answer,
@@ -177,6 +183,16 @@ def diagnosis_agent(
 
     needed = {"mistake_type", "root_cause", "corrected_reasoning", "one_example", "memory_unit"}
     if not needed.issubset(set(data.keys())):
+        return _fallback_diagnosis(
+            question_text=question_text,
+            user_answer=user_answer,
+            correct_answer=correct_answer,
+            exam_context=exam_context,
+            reason="invalid_schema",
+        )
+
+    text_fields = ("mistake_type", "root_cause", "corrected_reasoning", "one_example")
+    if not all(isinstance(data.get(k), str) and data[k].strip() for k in text_fields):
         return _fallback_diagnosis(
             question_text=question_text,
             user_answer=user_answer,
@@ -252,12 +268,18 @@ def tutor_agent(
     except ClaudeResponseError as e:
         logger.warning("tutor_agent: LLM response unusable (reason=%s); using deterministic fallback", e.reason)
         data = None
+    except Exception as e:  # network / API errors: never surface as a 500
+        logger.warning("tutor_agent: LLM call failed (%s); using deterministic fallback", type(e).__name__)
+        data = None
 
-    if not isinstance(data, dict) or "minimal_fix" not in data:
+    if not isinstance(data, dict) or not isinstance(data.get("minimal_fix"), str):
         return {
-            "minimal_fix": "Apply the correct rule once, cleanly.",
-            "checklist": ["Identify the operation.", "Apply the inverse correctly."],
+            "minimal_fix": TUTOR_FALLBACK["minimal_fix"],
+            "checklist": list(TUTOR_FALLBACK["checklist"]),
         }
+
+    if not isinstance(data.get("checklist"), list):
+        data["checklist"] = []
 
     if lite_mode:
         cl = data.get("checklist") or []
@@ -278,7 +300,13 @@ def orchestrate_diagnose(
     lite_mode: bool,
     include_drill: bool,
     exam_context: Optional[str] = None,
-) -> Tuple[Dict[str, Any], Attempt, Any]:
+) -> Tuple[Dict[str, Any], Optional[Attempt], Any]:
+    """
+    Run the v0 diagnose workflow.
+
+    On an LLM fallback (llm_fallback=True) nothing is written to the database
+    and (attempt, memory_row) are (None, None).
+    """
     audit: List[Dict[str, Any]] = []
     t0 = _now_ms()
 
@@ -319,7 +347,45 @@ def orchestrate_diagnose(
     if not isinstance(metadata, dict):
         metadata = {}
 
-    # 4) Tutor agent (already safe)
+    is_fallback = bool(diag.get("llm_fallback", False))
+
+    # 4) Stable pattern key (derived in code)
+    s = _now_ms()
+    pattern_key = derive_pattern_key(mistake_type=mistake_type, root_cause=root_cause)
+    audit.append({"step": "derive_pattern_key", "ms": round(_now_ms() - s, 2), "pattern_key": pattern_key})
+
+    if is_fallback:
+        # A-002: a deterministic fallback is NOT a diagnosis. Persist nothing
+        # (no Attempt, no memory upsert) and skip the tutor and drill agents,
+        # whose output would be built on placeholder reasoning.
+        audit.append({"step": "persistence_skipped", "ms": 0.0, "path": "llm_fallback"})
+        audit.append({"step": "total", "ms": round(_now_ms() - t0, 2)})
+        return (
+            {
+                "path": path,
+                "mistake_type": mistake_type,
+                "root_cause": root_cause,
+                "corrected_reasoning": corrected_reasoning,
+                "one_example": one_example,
+                "minimal_fix": TUTOR_FALLBACK["minimal_fix"],
+                "checklist": list(TUTOR_FALLBACK["checklist"]),
+                "pattern_key": pattern_key,
+                "pattern_frequency": 0,
+                "memory_unit_id": None,
+                "attempt_id": None,
+                "drill": None,
+                "audit": audit,
+                "lite_mode": bool(lite_mode),
+                "exam_context": ctx,
+                "exam_trap": None,
+                "llm_fallback": True,
+                "fallback_reason": diag.get("fallback_reason"),
+            },
+            None,
+            None,
+        )
+
+    # 5) Tutor agent (never raises; deterministic fallback inside)
     s = _now_ms()
     tutor = tutor_agent(
         question_text=question_text,
@@ -330,11 +396,6 @@ def orchestrate_diagnose(
         exam_context=ctx,
     )
     audit.append({"step": "tutor_agent", "ms": round(_now_ms() - s, 2)})
-
-    # 5) Stable pattern key (derived in code)
-    s = _now_ms()
-    pattern_key = derive_pattern_key(mistake_type=mistake_type, root_cause=root_cause)
-    audit.append({"step": "derive_pattern_key", "ms": round(_now_ms() - s, 2), "pattern_key": pattern_key})
 
     # 6) Write Attempt
     s = _now_ms()
@@ -363,7 +424,7 @@ def orchestrate_diagnose(
     freq = int(memory_row.frequency or 1)
     audit.append({"step": "db_upsert_memory", "ms": round(_now_ms() - s, 2), "frequency": freq})
 
-    # 8) Optional drill agent (already has a deterministic fallback inside drill_service)
+    # 8) Optional drill agent (never raises; deterministic fallback inside drill_service)
     drill = None
     if include_drill:
         s = _now_ms()
@@ -403,8 +464,8 @@ def orchestrate_diagnose(
             "lite_mode": bool(lite_mode),
             "exam_context": ctx,
             "exam_trap": exam_trap,
-            "llm_fallback": bool(diag.get("llm_fallback", False)),
-            "fallback_reason": diag.get("fallback_reason"),
+            "llm_fallback": False,
+            "fallback_reason": None,
         },
         attempt,
         memory_row,

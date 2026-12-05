@@ -39,6 +39,7 @@ The tables were created outside the repository; the code has no migrations or `c
 Known data quality issues:
 
 - Rows created by fallbacks (`pattern_key` = `fallback_mode`, `fallback_mode_no_ca`, or `unknown` from the no-key path of `/coach/diagnose`) are mixed in with genuine patterns (A-004).
+  - Since A-002 no new fallback rows are written. Existing ones are hidden on read (`memory_service.exclude_fallback_rows`: known fallback `pattern_key`s or `metadata_json @> {"fallback": true}`) from the prompt context, `/me/patterns` and drill lookup. They stay in the table until A-004 is approved.
 - No unique `(user_id, pattern_key)` constraint is declared in the code, so concurrent upserts could duplicate rows [U].
 
 ## 2. Proposed tables (v1)
@@ -68,7 +69,7 @@ Acyclicity is validated in the application: the seed script runs a topological s
 
 ```sql
 misconceptions(id text PK, course_id text not null FK courses, concept_id text not null FK concepts,
-         name text not null, description text not null,
+         name text not null, description text not null, correct text not null,   -- D-023
          status text not null default 'active' check (status in ('active','deprecated')), created_at,
          CHECK (id LIKE concept_id || '.%'))
   index (concept_id)
@@ -202,7 +203,8 @@ Observation sources are polymorphic (`source_type`, `source_id`), so they have n
 ## 4. User isolation
 
 1. **The application layer is the primary control.** Every repository function takes `user_id` from `get_current_user` and filters on it. Retrieval SQL always contains `WHERE user_id = :uid AND course_id = :cid`. Tests assert that user B cannot read user A's documents, chunks, assessments, observations or traces (S-044).
-2. **RLS does not protect backend queries.** In Postgres, superusers, roles with `BYPASSRLS`, and table owners (unless `FORCE ROW LEVEL SECURITY` is set) bypass RLS. The backend's `DATABASE_URL` role is [U]. S-002 checks it with:
+2. **Verified status (S-002, D-022):** the anon key sees **0** rows in `attempts` and `memory_units` while the backend counts 132 attempts, so RLS is effectively on for anonymous reads and the backend role bypasses it (inferred). Anonymous write exposure is not verified.
+   **RLS does not protect backend queries.** In Postgres, superusers, roles with `BYPASSRLS`, and table owners (unless `FORCE ROW LEVEL SECURITY` is set) bypass RLS. The backend's `DATABASE_URL` role is [U]. S-002 checks it with:
 
    ```sql
    select current_user;
@@ -237,7 +239,7 @@ Tool: **Alembic** in `backend/migrations` ([D-006](DECISIONS.md)). Revision IDs 
 
 | Rev | Name | Owner | Depends on | Notes |
 |---|---|---|---|---|
-| `0001` | `baseline_v0` | A | — | Creates `attempts` and `memory_units` exactly as they exist in production. On production: **`alembic stamp 0001`, never `upgrade`** |
+| `0001` | `baseline_v0` | A | — | **Implemented** (`migrations/versions/0001_baseline_v0.py`). Creates `attempts` and `memory_units` from `models.py`, plus `(user_id, …)` indexes, and enables RLS. Column-level equality with production is **not verified** (needs a schema-only dump, S-002). On production: **`alembic stamp 0001`, never `upgrade`** |
 | `0002` | `courses_concepts` | B | 0001 | + seed command (not in migration) |
 | `0003` | `misconceptions_memory` | A | 0002 | Additive `ALTER attempts`; new memory tables |
 | `0004` | `documents_vectors` | B | 0003 | `CREATE EXTENSION vector` (needs S-002) |

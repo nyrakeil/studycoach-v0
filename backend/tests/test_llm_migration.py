@@ -298,7 +298,6 @@ def test_coach_diagnose_unusable_reply_502_no_db_write(mock_api):
     db.commit.assert_not_called()
 
 
-@pytest.mark.xfail(strict=True, reason="Known gap (TASK_BOARD A-002): fallback diagnoses are still persisted to learner memory")
 def test_orchestrate_fallback_does_not_write_memory(mock_api):
     _, upsert = _orchestrate(mock_api, text="", stop_reason="refusal")
     upsert.assert_not_called()

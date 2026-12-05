@@ -98,12 +98,49 @@ Request and response models are Pydantic in `app/contracts/`. TypeScript types a
 - Every output is validated before persistence.
 - An adversarial set of 5–10 cases is part of the evaluation. Results are reported as observed mitigation effectiveness, never as immunity.
 
+**D-020 · 2026-12-05 · Accepted — v0 fallbacks are shown, never stored; old fallback rows are hidden on read (A-002).**
+- `/orchestrate/diagnose` still returns 200 on an LLM failure, with `llm_fallback=true` and the placeholder text, so the v0 UI keeps working. It writes no `attempts` or `memory_units` row, skips the tutor and drill agents, and returns `attempt_id`/`memory_unit_id` = null (an additive, nullable change to the response).
+- `/coach/diagnose` has no fallback: every failure is a 502/503 with no write.
+- Rows already written by fallbacks are filtered out on read (prompt memory context, `/me/patterns`, drill lookup) instead of deleted; deletion is a production data change and waits for A-004 approval.
+- *Alternative:* return 503 from `/orchestrate/diagnose` on fallback (cleaner, but breaks the deployed v0 frontend, which has no error state for it).
+
+**D-021 · 2026-12-05 · Accepted — v0 error mapping (A-003).**
+- App-level handlers: `SQLAlchemyError` → 503 `Database unavailable`; anything else → 500 `Internal server error`. The engine uses `hide_parameters=True`, so logged SQL errors carry no student text.
+- LLM network/API errors: tutor and drill fall back deterministically; `/coach/diagnose` → 503. Bad `user_id` → 400 on every v0 route; `limit` bounded to 1–100.
+- The v1 error envelope (A-018) replaces this for `/api/v1`.
+
+**D-022 · 2026-12-05 · Accepted — Platform facts verified from public endpoints (S-002, partial).**
+Checked without any credentials beyond the anon key that already ships in the public frontend bundle. No production data was read or written; the RLS probe returned only row counts.
+
+| Fact | Finding | How verified |
+|---|---|---|
+| Supabase project | `vvlvvibfwtohfklggzkq` (URL is public in the frontend bundle) | Production frontend JS |
+| JWT signing (Q1) | **Asymmetric ES256** (one EC P-256 key in JWKS). The anon key itself is a legacy HS256 JWT (`role=anon`), which is normal for projects with signing keys | `GET /auth/v1/.well-known/jwks.json` → 200 |
+| RLS on `attempts`, `memory_units` (part of Q2) | **Effectively on for reads**: the anon key gets 200 with 0 visible rows, while the backend counts 132 attempts | PostgREST `HEAD …?select=id` with `Prefer: count=exact`; backend `/attempts/test` |
+| Backend DB role (part of Q2) | **Inferred** to bypass RLS (owner, superuser or `BYPASSRLS`), because it sees rows the anon role can't. Not verified directly | Inference from the row above |
+| Anon **write** exposure | Not tested (would write to production) | — |
+| pgvector (part of Q3) | Not verified for this project; it is a standard Supabase extension | — |
+| Render plan and RAM (part of Q3) | Unknown; needs the Render dashboard | — |
+| Vercel | **Three** Vercel projects (`studycoach-v0`, `studycoach-v0-p294`, `studycoach-v0-djxq`) deploy Production from `main`, and each creates a Preview for every pushed branch | GitHub deployments API |
+
+Consequences:
+- **D-005 signing mode resolved:** A-012 verifies tokens against JWKS with `algorithms=["ES256"]` (RS256 allowed only if a key with that `alg` appears). No HS256 secret is needed.
+- The "anon key can read production tables" concern from the inspection is **not confirmed for reads**. Write exposure stays open until someone checks policies in the dashboard.
+- RLS gives the backend no protection (consistent with DATABASE_SCHEMA §4): application-level `user_id` filtering stays mandatory.
+- Remaining S-002 items need a human with dashboard or `DATABASE_URL` access: run the three role/RLS queries in DATABASE_SCHEMA §4 plus `select * from pg_available_extensions where name = 'vector'` (read-only), and read the Render plan and RAM. Decide whether the two extra Vercel projects should be removed (they triple preview builds).
+
+**D-023 · 2026-12-05 · Accepted — Misconception file format (A-010).**
+- `backend/data/taxonomy/<course>/misconceptions.yaml`: top-level `course_id`, `version`, `review_status` (`draft` until a human has reviewed every entry); entries have exactly `id`, `concept_id`, `name`, `description` (the mistaken belief), `correct` (the accurate view, used for targeted contrast), `status`.
+- `app/intelligence/taxonomy.check_misconceptions` is pure and returns every problem; B's loader (B-010) can call it before upserting. When `concepts.yaml` exists, concept references are checked against it automatically.
+- Parsed with `yaml.safe_load` only.
+- 0003 needs a `correct text` column on `misconceptions` (additive to DATABASE_SCHEMA §2.2; A owns that table).
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
 |---|---|---|---|
-| Q1 | Which JWT signing mode does the Supabase project use (JWKS asymmetric or legacy HS256)? | A (S-002) | Dec 6 |
-| Q2 | Which role does `DATABASE_URL` use; does it bypass RLS; is RLS on for the v0 tables? | A (S-002) | Dec 6 |
+| Q1 | ~~Which JWT signing mode does the Supabase project use?~~ **Resolved (D-022): JWKS, ES256** | A (S-002) | Done |
+| Q2 | Which role does `DATABASE_URL` use; does it bypass RLS; is RLS on for the v0 tables? **Partly resolved (D-022):** RLS effectively on for anon reads; backend role inferred to bypass. Direct role query pending | A (S-002) + human | Dec 6 |
 | Q3 | Render plan and RAM; is pgvector available on the Supabase project? | A (S-002) → B (B-003) | Dec 6 |
 | Q4 | Dev database: local Docker Postgres + pgvector, or a free second Supabase project? | A+B (S-005) | Dec 6 |
 | Q5 | When grounding is insufficient: refuse, or give a general explanation clearly labelled "not from your materials"? MVP: label it and skip the assessment | A | Dec 8 |

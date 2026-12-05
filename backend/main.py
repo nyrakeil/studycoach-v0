@@ -1,7 +1,11 @@
 # backend/main.py
 
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.routes_attempts import router as attempts_router
 from app.routes_coach import router as coach_router
@@ -11,6 +15,21 @@ from app.routes_me import router as me_router
 
 
 app = FastAPI(title="Study Coach API", version="0.6.0")
+
+logger = logging.getLogger("studycoach")
+
+
+# A-003: errors never return exception text, SQL or model output to the client.
+@app.exception_handler(SQLAlchemyError)
+async def _db_error(request: Request, exc: SQLAlchemyError):
+    logger.error("database error on %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
+
+
+@app.exception_handler(Exception)
+async def _unhandled_error(request: Request, exc: Exception):
+    logger.exception("unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 app.add_middleware(

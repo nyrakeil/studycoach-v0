@@ -45,18 +45,20 @@ Status: draft v1 (2026-12-05).
 
 All are unauthenticated and trust the client's `user_id` (audit #3).
 
+Errors (A-003): any `SQLAlchemyError` → **503** `{"detail": "Database unavailable"}`; any other unhandled exception → **500** `{"detail": "Internal server error"}`. No response contains exception text, SQL or model output.
+
 | Method | Path | Request | Response | Notes |
 |---|---|---|---|---|
 | GET | `/` | — | `{service, version}` | |
 | GET | `/health` | — | `{ok, phase, orchestrator_audit, lite_mode, exam_context_light}` | Live production returns 200 |
 | GET | `/demo/user` | — | `{demo_user_id, note}` | Exposes `DEMO_USER_ID` |
-| GET | `/attempts/test` | — | `{status, attempts_count}` | Leaks DB errors in 500 detail |
+| GET | `/attempts/test` | — | `{status, attempts_count}` | DB error → 503 `"Database unavailable"` (A-003) |
 | POST | `/attempts/` | `{user_id, question_text, user_answer?, correct_answer?}` | `AttemptResponse` | |
-| GET | `/attempts/` | `?user_id&limit=10` | `AttemptResponse[]` | Bad UUID → unhandled 500 |
-| GET | `/me/patterns` | `?user_id&limit=20` | `[{memory_unit_id, pattern_key, summary, frequency, last_seen, metadata}]` | |
-| POST | `/coach/diagnose` | `{user_id, question_text, user_answer, correct_answer?}` | `{mistake_type, root_cause, corrected_reasoning, one_example, pattern_key, pattern_frequency, pattern_callout?, attempt_id, memory_unit_id}` | Not used by the frontend. Unusable LLM reply → **502** `"LLM response unusable: <reason>"`, no DB write (migration) |
-| POST | `/orchestrate/diagnose` | `{user_id, question_text, user_answer, correct_answer?, language_pref="english", lite_mode=false, exam_context="none", include_drill=true}` | `OrchestrateDiagnoseOut`: v0 fields + **`llm_fallback: bool`, `fallback_reason: str?`** (added by the migration) | Fallback is still persisted (A-002) |
-| POST | `/orchestrate/drill` | `{user_id, pattern_key? \| memory_unit_id?, language_pref, lite_mode, exam_context}` | `{pattern_key, drill:{q1,q2}, tips[]}` | Drill exposes `expected_answer`/`rubric` (v0 has no grading) |
+| GET | `/attempts/` | `?user_id&limit=10` (1–100) | `AttemptResponse[]` | Bad UUID → 400; limit out of range → 422 (A-003) |
+| GET | `/me/patterns` | `?user_id&limit=20` (1–100) | `[{memory_unit_id, pattern_key, summary, frequency, last_seen, metadata}]` | Hides fallback rows written before A-002 (read-side filter; rows are not deleted) |
+| POST | `/coach/diagnose` | `{user_id, question_text, user_answer, correct_answer?}` | `{mistake_type, root_cause, corrected_reasoning, one_example, pattern_key, pattern_frequency, pattern_callout?, attempt_id, memory_unit_id}` | Not used by the frontend. No DB write on any failure: unusable LLM reply → **502** `"LLM response unusable: <reason>"` (incl. `invalid_schema`); no API key → **503** `"LLM unavailable: api_key_missing"`; network/API error → **503** `"LLM unavailable"` (A-002, A-003) |
+| POST | `/orchestrate/diagnose` | `{user_id, question_text, user_answer, correct_answer?, language_pref="english", lite_mode=false, exam_context="none", include_drill=true}` | `OrchestrateDiagnoseOut`: v0 fields + **`llm_fallback: bool`, `fallback_reason: str?`**; `attempt_id`, `memory_unit_id` are now **nullable** (additive) | On `llm_fallback=true`: 200 with the placeholder text, **nothing persisted**, `attempt_id`/`memory_unit_id` = null, `pattern_frequency` = 0, no drill, no callout (A-002) |
+| POST | `/orchestrate/drill` | `{user_id, pattern_key? \| memory_unit_id?, language_pref, lite_mode, exam_context}` | `{pattern_key, drill:{q1,q2}, tips[]}` | Drill exposes `expected_answer`/`rubric` (v0 has no grading). LLM errors → deterministic drill (200); fallback rows → 404 |
 
 ## 3. Proposed v1 endpoints
 
@@ -187,7 +189,7 @@ AssessmentPublic = { "assessment_id": "uuid", "concept_id": "…", "target_misco
 
 ## 4. Shared internal service interfaces
 
-Python and Pydantic v2. Modules live in `backend/app/contracts/` (types) and the owning engine (functions). Every function takes an explicit `db: Session` where it touches the DB and **never commits** unless the docstring says it owns the transaction. Callers own transactions.
+Python and Pydantic v2. Modules live in `backend/app/contracts/` (types) and the owning engine (functions). **Implemented (S-003):** every type below exists in `app/contracts/` (B's files transcribed verbatim by A; B owns them). A's stubs are in `app/stubs/llm.py` and `app/stubs/intelligence.py`, with signatures checked against this section by `tests/test_contracts.py`. `app/intelligence/policy.select` is the real implementation (A-020). Every function takes an explicit `db: Session` where it touches the DB and **never commits** unless the docstring says it owns the transaction. Callers own transactions.
 
 ### 4.1 Common (A primary)
 
