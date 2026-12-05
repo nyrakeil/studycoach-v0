@@ -227,6 +227,12 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - A test (`tests/core/test_legacy_auth.py::test_only_public_routes_skip_auth`) fails if any route outside `/`, `/health` and the docs is added without `get_current_user`. It will also cover B's routers after the merge.
 - **Deploy impact:** the production frontend must send the Bearer token (A-014) before this backend reaches `main`; otherwise every v0 call returns 401. Ship backend and frontend together.
 
+**D-041 · 2026-12-06 · Accepted — JWKS cache hardening (M1).**
+- One thread fetches JWKS at a time (single flight); the others wait up to 6 s for its result. The network call runs outside the lock.
+- A failed fetch, or one that yields no usable key, is remembered for 30 s: an outage or a wrong `SUPABASE_URL` costs one outbound call per 30 s instead of one per request.
+- If a refresh fails, the last good keys keep working for up to 24 h. With no usable keys the response is 503 `dependency_unavailable`, not 401. An unknown `kid` with a valid key set is still 401, and refetches for unknown kids stay limited to one per 30 s.
+- Keys without `alg` are accepted only as ES256 (EC P-256) or RS256 (RSA). Keys with `use` other than `sig`, without `verify` in `key_ops`, or with any other algorithm are ignored; at most 20 keys are read.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
