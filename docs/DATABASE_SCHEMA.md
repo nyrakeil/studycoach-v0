@@ -111,7 +111,7 @@ Stats are updated in the same transaction as the observation insert (`INSERT …
 ### 2.3 Documents and vectors — owner B (migration 0004)
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;   -- availability on Supabase [U], S-002
+CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;   -- confirmed installed on production, v0.8.0 (D-024); no-op there
 
 documents(id uuid PK, user_id uuid not null, course_id text not null FK courses,
   filename text not null, sha256 char(64) not null, byte_size int not null, page_count int,
@@ -203,7 +203,10 @@ Observation sources are polymorphic (`source_type`, `source_id`), so they have n
 ## 4. User isolation
 
 1. **The application layer is the primary control.** Every repository function takes `user_id` from `get_current_user` and filters on it. Retrieval SQL always contains `WHERE user_id = :uid AND course_id = :cid`. Tests assert that user B cannot read user A's documents, chunks, assessments, observations or traces (S-044).
-2. **Verified status (S-002, D-022):** the anon key sees **0** rows in `attempts` and `memory_units` while the backend counts 132 attempts, so RLS is effectively on for anonymous reads and the backend role bypasses it (inferred). Anonymous write exposure is not verified.
+2. **Verified status (S-002, D-024):**
+   - **Confirmed:** RLS is **enabled** on `public.attempts` and `public.memory_units`. In the SQL Editor, `current_user = postgres` with `rolsuper = false` and **`rolbypassrls = true`**. The anon key sees 0 rows while the backend counts 132 attempts.
+   - **Assumption:** the backend's `DATABASE_URL` connects as a role that bypasses RLS. This is inferred from the row counts; the SQL Editor result does not prove which role Render uses.
+   - **Not checked:** the policy list (`select * from pg_policies where tablename in ('attempts','memory_units')`), which determines anonymous write exposure.
    **RLS does not protect backend queries.** In Postgres, superusers, roles with `BYPASSRLS`, and table owners (unless `FORCE ROW LEVEL SECURITY` is set) bypass RLS. The backend's `DATABASE_URL` role is [U]. S-002 checks it with:
 
    ```sql
@@ -242,7 +245,7 @@ Tool: **Alembic** in `backend/migrations` ([D-006](DECISIONS.md)). Revision IDs 
 | `0001` | `baseline_v0` | A | — | **Implemented** (`migrations/versions/0001_baseline_v0.py`). Creates `attempts` and `memory_units` from `models.py`, plus `(user_id, …)` indexes, and enables RLS. Column-level equality with production is **not verified** (needs a schema-only dump, S-002). On production: **`alembic stamp 0001`, never `upgrade`** |
 | `0002` | `courses_concepts` | B | 0001 | + seed command (not in migration) |
 | `0003` | `misconceptions_memory` | A | 0002 | Additive `ALTER attempts`; new memory tables |
-| `0004` | `documents_vectors` | B | 0003 | `CREATE EXTENSION vector` (needs S-002) |
+| `0004` | `documents_vectors` | B | 0003 | `CREATE EXTENSION IF NOT EXISTS vector` (pgvector 0.8.0 already installed on production, D-024) |
 | `0005` | `assessment_mastery` | B | 0004 | |
 | `0006` | `agent_traces` | A | 0005 | |
 
@@ -251,7 +254,7 @@ Rules:
 - If you need a revision before an earlier-numbered one is merged, write yours against the agreed `down_revision` anyway and don't run it on shared databases until its predecessors are merged. If heads still diverge, the second merger runs `alembic merge heads` in their PR.
 - Migrations must be reversible (`downgrade` implemented) and **additive** where they touch v0 tables: no drops or renames, and new columns are nullable.
 - Test every migration on the dev database: `upgrade head` → `downgrade 0001` → `upgrade head`.
-- Production: back up first (Supabase dashboard backup or `pg_dump`), then `stamp 0001`, then `upgrade head`. This is a **production DB change: explicit human approval required** (S-046).
+- Production: back up first (Supabase dashboard backup or `pg_dump`), then `stamp 0001`, then `upgrade head`. This is a **production DB change: explicit human approval required** (S-047). The Render free instance has no shell or one-off jobs (D-024), so it runs from a developer machine, never from the Render start command.
 
 ## 7. Compatibility and data preservation
 

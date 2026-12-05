@@ -41,7 +41,7 @@ Use `output_config.format` (`json_schema`) where the model supports it. Always v
 - Revision order and owners: DATABASE_SCHEMA §6.
 - *Alternatives:* Supabase CLI SQL migrations (needs project linking; separate from the Python stack); hand-run SQL (not reproducible).
 
-**D-007 · 2026-12-05 · Open → B-003 — Embedding model and runtime.**
+**D-007 · 2026-12-05 · Open → B-003 — Embedding model and runtime.** (Target confirmed in D-024: 512 MB / 0.1 CPU, budget ≈ 358 MB peak for the whole backend; protocol in D-025.)
 - Candidate: FastEmbed `BAAI/bge-small-en-v1.5`, 384 dimensions, ONNX on CPU.
 - Benchmark on the **actual Render instance**: peak RSS, cold start, query embedding latency, PDF ingestion latency.
 - If peak RSS exceeds about **70% of instance RAM**, or cold start or latency is unacceptable, switch to an external embedding API after evaluating cost and compatibility. Anthropic doesn't offer embeddings; Anthropic's docs point to Voyage AI.
@@ -109,7 +109,7 @@ Request and response models are Pydantic in `app/contracts/`. TypeScript types a
 - LLM network/API errors: tutor and drill fall back deterministically; `/coach/diagnose` → 503. Bad `user_id` → 400 on every v0 route; `limit` bounded to 1–100.
 - The v1 error envelope (A-018) replaces this for `/api/v1`.
 
-**D-022 · 2026-12-05 · Accepted — Platform facts verified from public endpoints (S-002, partial).**
+**D-022 · 2026-12-05 · Accepted (pgvector, Render and DB-role rows superseded by D-024) — Platform facts verified from public endpoints (S-002, partial).**
 Checked without any credentials beyond the anon key that already ships in the public frontend bundle. No production data was read or written; the RLS probe returned only row counts.
 
 | Fact | Finding | How verified |
@@ -135,13 +135,50 @@ Consequences:
 - Parsed with `yaml.safe_load` only.
 - 0003 needs a `correct text` column on `misconceptions` (additive to DATABASE_SCHEMA §2.2; A owns that table).
 
+**D-024 · 2026-12-05 · Accepted — Platform facts confirmed in the dashboards (S-002 complete). Supersedes the unverified rows of D-022.**
+Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and reported to the Claude Code session. Read-only; nothing was changed.
+
+*Confirmed:*
+
+| Fact | Value | Source |
+|---|---|---|
+| Render instance | **Free** ($0/month): **512 MB RAM, 0.1 CPU** | Render dashboard |
+| Render limits | No SSH, persistent disks, scaling or one-off jobs | Render dashboard |
+| Render deploy branch | `main` | Render dashboard |
+| Render deployed commit | `5206305` ("Phase C"). Its `backend/` is identical to `main`/`baseline-v0` (`87fe8a2`); the 5 later commits touch only the frontend and docs | Render dashboard + `git diff 5206305 87fe8a2 -- backend` (empty) |
+| Supabase SQL Editor role | `current_user = postgres`, `rolsuper = false`, **`rolbypassrls = true`** | SQL Editor |
+| RLS on v0 tables | **Enabled** on `public.attempts` and `public.memory_units` | SQL Editor |
+| pgvector | **Installed**, version 0.8.0 (default 0.8.0) | SQL Editor |
+| JWT signing | ES256 via JWKS | Public JWKS endpoint (D-022) |
+| CI | PR #1 passed all five checks; backend and frontend green on push and pull_request | GitHub |
+
+*Still assumptions (not independently verified):*
+- **The backend's own DB role.** The `postgres` result comes from the SQL Editor, not from the Render `DATABASE_URL` connection. That the backend bypasses RLS is still an **inference** (it sees 132 attempts the anon key can't). Treat it as unverified until `select current_user` runs through the backend's connection (e.g. a temporary diagnostic in a non-production deploy). Either way the design doesn't change: application-level `user_id` filtering is mandatory.
+- **Anon write exposure.** RLS is enabled, so writes are denied unless a policy allows them, but the policy list was not reviewed. Check `pg_policies` for the two tables (read-only).
+- **Render free-tier behaviour** (idle spin-down and cold starts) is documented by Render but was not measured here.
+- **Column-level equality** of `0001_baseline_v0` with production (needs a schema-only dump).
+
+*Consequences:*
+- **Embeddings (D-007, B-003):** the peak-memory budget is 70% of 512 MB ≈ **358 MB for the whole backend process** (FastAPI app, SQLAlchemy pool, PDF parsing, embedding model and its runtime together), not for the model alone. With 0.1 CPU, local ONNX inference and PDF ingestion latency may be the binding constraint even if memory fits. Benchmark first; no paid infrastructure and no automatic Render upgrade (D-025).
+- **Migrations (S-047):** the free instance has no one-off jobs or shell, so production migrations would run from a developer machine against the production URL after a backup and explicit approval. They are never part of the Render start command.
+- **pgvector:** migration 0004 can keep `CREATE EXTENSION IF NOT EXISTS vector`; it is a no-op on production.
+- **Rate limiting (D-018):** a single instance is confirmed, so in-process limits are consistent. They reset on restart or spin-down, which is acceptable for the assignment.
+
+**D-025 · 2026-12-05 · Accepted — Embedding benchmark protocol for the 512 MB / 0.1 CPU target (B-003, coordinated with B).**
+- **Never benchmark on the production service.** Use one of:
+  1. **Primary:** a local Docker container limited to the production envelope: `docker run --memory=512m --memory-swap=512m --cpus=0.1 …`, with the full backend running (not just the model).
+  2. **Confirmation (optional):** a separate **free** Render web service from a non-`main` branch, created by a human. Never upgraded, deleted after the benchmark.
+- Measure peak RSS of the whole backend process (`/proc/self/status` VmHWM, or `psutil`) across startup + model load, a 30-page PDF ingestion, and 20 query embeddings; also cold start and p50/p95 latencies.
+- Decision rule: local FastEmbed only if peak RSS ≤ **358 MB** and latencies are acceptable at 0.1 CPU; otherwise an external embedding API, chosen after a cost and compatibility check (free tier or negligible cost; any paid plan needs human approval).
+- Owner: B (B-003). A provides the container recipe and measures the app's baseline RSS without embeddings, so B knows the remaining budget.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
 |---|---|---|---|
 | Q1 | ~~Which JWT signing mode does the Supabase project use?~~ **Resolved (D-022): JWKS, ES256** | A (S-002) | Done |
-| Q2 | Which role does `DATABASE_URL` use; does it bypass RLS; is RLS on for the v0 tables? **Partly resolved (D-022):** RLS effectively on for anon reads; backend role inferred to bypass. Direct role query pending | A (S-002) + human | Dec 6 |
-| Q3 | Render plan and RAM; is pgvector available on the Supabase project? | A (S-002) → B (B-003) | Dec 6 |
+| Q2 | Which role does `DATABASE_URL` use; does it bypass RLS; is RLS on for the v0 tables? **Mostly resolved (D-024):** RLS enabled on both tables (confirmed); SQL Editor role `postgres` has `BYPASSRLS` (confirmed). The backend connection's own role is still an assumption | A | Dec 8 (non-blocking) |
+| Q3 | ~~Render plan and RAM; is pgvector available?~~ **Resolved (D-024):** Free, 512 MB, 0.1 CPU; pgvector 0.8.0 installed | A (S-002) → B (B-003) | Done |
 | Q4 | Dev database: local Docker Postgres + pgvector, or a free second Supabase project? | A+B (S-005) | Dec 6 |
 | Q5 | When grounding is insufficient: refuse, or give a general explanation clearly labelled "not from your materials"? MVP: label it and skip the assessment | A | Dec 8 |
 | Q6 | Does `partially_correct` count as incorrect in BKT (current choice) or as fractional evidence? | B | Dec 9 |
