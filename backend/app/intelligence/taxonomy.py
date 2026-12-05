@@ -108,7 +108,7 @@ def course_misconceptions(course_id: str) -> list[MisconceptionRef]:
         try:
             _CACHE[course_id] = load_misconceptions(course_id)
         except FileNotFoundError:
-            _CACHE[course_id] = []
+            return []  # unknown course: not cached, so request-supplied IDs can't grow the cache
     return _CACHE[course_id]
 
 

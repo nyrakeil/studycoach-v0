@@ -38,6 +38,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile */
+        get: operations["get_profile_api_v1_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/misconceptions/{misconception_id}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Observations */
+        get: operations["get_observations_api_v1_profile_misconceptions__misconception_id__observations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/traces": {
         parameters: {
             query?: never;
@@ -318,6 +352,41 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** MasteryEstimate */
+        MasteryEstimate: {
+            /** Concept Id */
+            concept_id: string;
+            /** Distinct Items */
+            distinct_items: number;
+            /** N Observations */
+            n_observations: number;
+            /** P Mastery */
+            p_mastery: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "insufficient_evidence" | "learning" | "mastered";
+        };
+        /** ObservationOut */
+        ObservationOut: {
+            /** Attempt Id */
+            attempt_id?: string | null;
+            /** Confidence */
+            confidence: number;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "attempt" | "assessment";
+            /** Submission Id */
+            submission_id?: string | null;
+        };
         /** OrchestrateDiagnoseIn */
         OrchestrateDiagnoseIn: {
             /** Correct Answer */
@@ -428,6 +497,59 @@ export interface components {
             pattern_key?: string | null;
             /** User Id */
             user_id: string;
+        };
+        /** ProfileMisconception */
+        ProfileMisconception: {
+            /** Concept Id */
+            concept_id: string;
+            /** Count */
+            count: number;
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Misconception Id */
+            misconception_id: string;
+            /** Name */
+            name: string;
+        };
+        /** ProfileOut */
+        ProfileOut: {
+            /** Course Id */
+            course_id: string;
+            /** Mastery */
+            mastery: components["schemas"]["MasteryEstimate"][];
+            /** Mastery Available */
+            mastery_available: boolean;
+            /** Misconceptions */
+            misconceptions: components["schemas"]["ProfileMisconception"][];
+            /** Recent Attempts */
+            recent_attempts: components["schemas"]["RecentAttempt"][];
+            /** Unverified Count */
+            unverified_count: number;
+        };
+        /** RecentAttempt */
+        RecentAttempt: {
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /** Concept Id */
+            concept_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Diagnosis Status */
+            diagnosis_status?: string | null;
         };
         /** TraceDetail */
         TraceDetail: {
@@ -540,6 +662,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+        };
+    };
+    get_profile_api_v1_profile_get: {
+        parameters: {
+            query: {
+                course_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_observations_api_v1_profile_misconceptions__misconception_id__observations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                misconception_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

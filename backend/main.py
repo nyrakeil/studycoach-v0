@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app.api.v1.me import router as v1_me_router
 from app.api.v1.traces import router as v1_traces_router
+from app.api.v1.profile import router as v1_profile_router
 from app.core.cors import add_cors
 from app.core.errors import register_error_handlers
 from app.core.request_id import RequestIDMiddleware
@@ -34,6 +35,7 @@ app.include_router(me_router)
 # --- v1 intelligence engine routers (A) ---
 app.include_router(v1_me_router)
 app.include_router(v1_traces_router)
+app.include_router(v1_profile_router)
 
 # --- learning engine routers (B) ---
 

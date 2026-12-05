@@ -307,6 +307,102 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "MasteryEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "distinct_items": {
+            "minimum": 0.0,
+            "title": "Distinct Items",
+            "type": "integer"
+          },
+          "n_observations": {
+            "minimum": 0.0,
+            "title": "N Observations",
+            "type": "integer"
+          },
+          "p_mastery": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "P Mastery",
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "insufficient_evidence",
+              "learning",
+              "mastered"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "p_mastery",
+          "n_observations",
+          "distinct_items",
+          "state"
+        ],
+        "title": "MasteryEstimate",
+        "type": "object"
+      },
+      "ObservationOut": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "attempt",
+              "assessment"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "submission_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Id"
+          }
+        },
+        "required": [
+          "observed_at",
+          "source_type",
+          "confidence"
+        ],
+        "title": "ObservationOut",
+        "type": "object"
+      },
       "OrchestrateDiagnoseIn": {
         "properties": {
           "correct_answer": {
@@ -586,6 +682,138 @@
         "title": "OrchestrateDrillIn",
         "type": "object"
       },
+      "ProfileMisconception": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "misconception_id": {
+            "title": "Misconception Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "misconception_id",
+          "concept_id",
+          "count",
+          "first_seen",
+          "last_seen",
+          "name"
+        ],
+        "title": "ProfileMisconception",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "course_id": {
+            "title": "Course Id",
+            "type": "string"
+          },
+          "mastery": {
+            "items": {
+              "$ref": "#/components/schemas/MasteryEstimate"
+            },
+            "title": "Mastery",
+            "type": "array"
+          },
+          "mastery_available": {
+            "title": "Mastery Available",
+            "type": "boolean"
+          },
+          "misconceptions": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileMisconception"
+            },
+            "title": "Misconceptions",
+            "type": "array"
+          },
+          "recent_attempts": {
+            "items": {
+              "$ref": "#/components/schemas/RecentAttempt"
+            },
+            "title": "Recent Attempts",
+            "type": "array"
+          },
+          "unverified_count": {
+            "title": "Unverified Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course_id",
+          "misconceptions",
+          "mastery_available",
+          "mastery",
+          "unverified_count",
+          "recent_attempts"
+        ],
+        "title": "ProfileOut",
+        "type": "object"
+      },
+      "RecentAttempt": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_id": {
+            "format": "uuid",
+            "title": "Attempt Id",
+            "type": "string"
+          },
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "diagnosis_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diagnosis Status"
+          }
+        },
+        "required": [
+          "attempt_id",
+          "created_at"
+        ],
+        "title": "RecentAttempt",
+        "type": "object"
+      },
       "TraceDetail": {
         "additionalProperties": false,
         "properties": {
@@ -817,6 +1045,96 @@
         "summary": "Me",
         "tags": [
           "v1: identity"
+        ]
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "operationId": "get_profile_api_v1_profile_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Profile",
+        "tags": [
+          "v1: profile"
+        ]
+      }
+    },
+    "/api/v1/profile/misconceptions/{misconception_id}/observations": {
+      "get": {
+        "operationId": "get_observations_api_v1_profile_misconceptions__misconception_id__observations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "misconception_id",
+            "required": true,
+            "schema": {
+              "title": "Misconception Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ObservationOut"
+                  },
+                  "title": "Response Get Observations Api V1 Profile Misconceptions  Misconception Id  Observations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Observations",
+        "tags": [
+          "v1: profile"
         ]
       }
     },

@@ -175,6 +175,13 @@ AssessmentPublic = { "assessment_id": "uuid", "concept_id": "…", "target_misco
 - `GET /api/v1/profile?course_id=` → `{misconceptions: MisconceptionStat[], mastery: MasteryEstimate[], unverified_count, recent_attempts[]}`
 - `GET /api/v1/profile/misconceptions/{misconception_id}/observations` → append-only history: `[{observed_at, source_type, confidence, attempt_id|submission_id}]`
 
+**Implemented (A-024)** in `app/api/v1/profile.py`, types in `app/contracts/profile.py`. Additive fields, all A-owned:
+- each misconception carries `name` (from the reviewed taxonomy); stats whose ID is no longer in the taxonomy are not shown;
+- `mastery_available: bool`. It is `false` while B's `app.knowledge.graph` / `app.learning.mastery` modules don't exist, and `mastery` is then `[]`. The UI must say "not available", not show a number. When B lands, mastery comes from `list_concepts` + `get_mastery` (§4.4, §4.7) via `app/intelligence/providers.py`; nothing in A changes;
+- `recent_attempts` stays `[]` until A-015 adds `attempts.course_id`.
+
+A course without a reviewed taxonomy, and a misconception ID not in one, return 404. A malformed `course_id` returns 422.
+
 ### 3.9 Traces — owner A
 
 - `GET /api/v1/traces?limit=20` → `[{trace_id, workflow, status, started_at, duration_ms}]`
