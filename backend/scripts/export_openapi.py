@@ -28,12 +28,12 @@ OUT = BACKEND / "openapi.json"
 def main() -> int:
     text = json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n"
     if "--check" in sys.argv:
-        if not OUT.exists() or OUT.read_text() != text:
+        if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
             print("backend/openapi.json is out of date: run `python scripts/export_openapi.py` "
                   "and `npm run gen:api` in studycoach-frontend", file=sys.stderr)
             return 1
         return 0
-    OUT.write_text(text)
+    OUT.write_text(text, encoding="utf-8", newline="\n")  # LF on every OS, so the CI drift check is stable
     print(f"wrote {OUT.relative_to(BACKEND)}")
     return 0
 

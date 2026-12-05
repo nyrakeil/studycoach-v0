@@ -13,6 +13,9 @@ from app.contracts.diagnosis import DiagnosisResult
 from app.intelligence import memory, traces
 
 TEST_DB = os.environ.get("TEST_DATABASE_URL")
+if TEST_DB:  # D-045: never run destructive DDL against a shared or production database
+    from tests.db_safety import require_disposable_db
+    require_disposable_db(TEST_DB)
 pytestmark = pytest.mark.skipif(not TEST_DB, reason="TEST_DATABASE_URL not set (needs a disposable Postgres)")
 
 SDPA = "llm.sdpa.scaling_for_efficiency"

@@ -168,5 +168,5 @@ def test_only_app_llm_imports_anthropic():
     app_dir = pathlib.Path(client.__file__).resolve().parents[1]
     offenders = [str(p.relative_to(app_dir)) for p in app_dir.rglob("*.py")
                  if "llm" not in p.relative_to(app_dir).parts[:1]
-                 and ("import anthropic" in p.read_text() or "from anthropic" in p.read_text())]
+                 and ("import anthropic" in p.read_text(encoding="utf-8") or "from anthropic" in p.read_text(encoding="utf-8"))]
     assert offenders == []

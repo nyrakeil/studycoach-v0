@@ -49,7 +49,8 @@ def test_retired_model_not_used_as_literal():
     for root, _, files in os.walk(os.path.join(BACKEND_DIR, "app")):
         for f in files:
             if f.endswith(".py"):
-                src = open(os.path.join(root, f)).read()
+                with open(os.path.join(root, f), encoding="utf-8") as fh:
+                    src = fh.read()
                 if '"claude-sonnet-4-20250514"' in src or "'claude-sonnet-4-20250514'" in src:
                     hits.append(f)
     assert not hits, hits

@@ -251,6 +251,11 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Assessment generation runs inside a SAVEPOINT (`db.begin_nested()`), so a failure inside B's `generate` (including a DB error) is rolled back alone and the request still completes with `assessment: null` (review M2, first part).
 - A diagnosis is `confirmed` only with confidence ≥ 0.7 **and** at least one cited chunk that was actually retrieved; otherwise it stays `low_confidence` (unverified, never in stats). Refines D-028 (review L3).
 
+**D-045 · 2026-12-06 · Accepted (A); B's fixtures adopt it at merge — Safe test databases, dev port, Windows encoding.**
+- `tests/db_safety.require_disposable_db` runs before any DB-backed test module that creates, drops or downgrades schema. `TEST_DATABASE_URL` must use a local host (or CI's `postgres` service), a database name containing `test` or `ci`, and no hosted provider (Supabase, Render, Neon, RDS, poolers); otherwise the run stops. The URL is never printed. After the merge, B's `pg_engine` fixture calls the same function (INTEGRATION_PLAN §1).
+- The local development database uses host port **55432**. 54322 is the Supabase CLI's local database port and clashed with it. CI keeps its service container on 5432.
+- Text file I/O names `encoding="utf-8"` (Windows defaults to cp1252); `scripts/export_openapi.py` writes LF line endings so the drift check is stable across OSes. `tests/test_encoding_audit.py` scans `app/`, `tests/`, `scripts/`, `migrations/` and `eval/` and fails on text I/O without an encoding. After the merge it will flag B's `eval/bench/bench_embeddings.py` (`open("/proc/self/status")`), which then needs `encoding="utf-8"`.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

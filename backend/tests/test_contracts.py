@@ -175,5 +175,5 @@ def test_stub_signatures_match_contract(fn):
 
 def test_production_code_never_imports_stubs():
     offenders = [str(p.relative_to(APP_DIR)) for p in APP_DIR.rglob("*.py")
-                 if "stubs" not in p.parts and "app.stubs" in p.read_text()]
+                 if "stubs" not in p.parts and "app.stubs" in p.read_text(encoding="utf-8")]
     assert offenders == []

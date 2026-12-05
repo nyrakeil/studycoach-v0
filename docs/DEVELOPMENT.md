@@ -79,10 +79,11 @@ Use a **separate development database** for migrations and experiments. Never ru
 ### Option A — local Postgres with pgvector (recommended)
 
 ```bash
-docker run -d --name studycoach-db -p 54322:5432 \
+# Port 55432: 54322 is the Supabase CLI's local DB port (`supabase start`), so we avoid it.
+docker run -d --name studycoach-db -p 55432:5432 \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=studycoach pgvector/pgvector:pg17
 # backend/.env:
-# DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/studycoach
+# DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/studycoach
 ```
 
 Auth still comes from the Supabase project. Tokens are verified against its JWKS, and user IDs are just UUIDs in the local DB.
@@ -126,7 +127,7 @@ Course PDFs for demos and evaluation are kept **outside the repository** (D-016)
 | Command | What it covers |
 |---|---|
 | `cd backend && python -m pytest` | Offline backend tests (LLM HTTP mocked, DB mocked). `tests/conftest.py` sets placeholder env and **never reads `.env`** |
-| `TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/studycoach_test python -m pytest tests/test_migrations.py` | Migration chain and v0 models on a real Postgres. **Disposable database only**: the test downgrades to `base`, dropping every table. Skipped when the variable is unset |
+| `TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/studycoach_test python -m pytest` | Migration chain, memory/trace services and (after the merge) B's DB tests on a real Postgres. **Disposable database only**: the tests drop and downgrade schema. `tests/db_safety.py` refuses to run unless the host is local (or CI's `postgres` service), the database name contains `test` or `ci`, and the URL names no hosted provider (D-045). Skipped when the variable is unset |
 | `cd studycoach-frontend && npx tsc --noEmit && npm run build` | Frontend type check + build |
 | CI (`.github/workflows/ci.yml`, A-008) | Backend pytest (with a pgvector Postgres service, so the migration tests run) and frontend `tsc` + build, on PRs to `develop`/`main` and pushes to `develop` and `feature/**`. Lint is not a gate yet (X-007) |
 
