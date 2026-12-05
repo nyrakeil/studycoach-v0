@@ -15,28 +15,6 @@ type PatternRow = {
   metadata: Record<string, any>;
 };
 
-const DEMO_KEY = "sc_demo_user_id";
-
-function isUuid(v: string | null): v is string {
-  if (!v) return false;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    v.trim()
-  );
-}
-
-function getDemoUserId(): string | null {
-  try {
-    const raw = localStorage.getItem(DEMO_KEY);
-    if (raw && !isUuid(raw)) {
-      localStorage.removeItem(DEMO_KEY);
-      return null;
-    }
-    return isUuid(raw) ? raw.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
 export default function PatternsPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [rows, setRows] = useState<PatternRow[]>([]);
@@ -53,12 +31,6 @@ export default function PatternsPage() {
         }
       }
 
-      // 2) Demo session fallback (must be UUID)
-      const demo = getDemoUserId();
-      if (demo) {
-        setUserId(demo);
-        return;
-      }
 
       // 3) Otherwise -> login
       window.location.href = "/login";

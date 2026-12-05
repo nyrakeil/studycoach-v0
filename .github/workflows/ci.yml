@@ -47,6 +47,8 @@ jobs:
             backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -rs
+      # S-006: the committed OpenAPI schema must match the app (offline export).
+      - run: python scripts/export_openapi.py --check
 
   frontend:
     runs-on: ubuntu-latest
@@ -62,8 +64,11 @@ jobs:
           cache: npm
           cache-dependency-path: studycoach-frontend/package-lock.json
       - run: npm ci
+      # S-006: generated API types must match the committed backend/openapi.json.
+      - name: API types up to date
+        run: npm run gen:api && git diff --exit-code lib/api-types.ts
       - run: npx tsc --noEmit
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
-      # Lint is not a gate yet: 12 known no-explicit-any errors (TASK_BOARD X-007).
+      # Lint is not a gate yet: 11 known no-explicit-any errors (TASK_BOARD X-007).

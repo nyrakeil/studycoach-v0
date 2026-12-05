@@ -59,9 +59,18 @@ npx tsc --noEmit && npm run build         # must pass before a PR
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The anon key is public by design. **Never** put the service-role key in a `NEXT_PUBLIC_*` variable |
 | `NEXT_PUBLIC_DEMO_MODE`, `NEXT_PUBLIC_DEMO_USER_ID` | v0 only; removed with the password demo account (A-014) |
 
-API types (planned, S-006): `npm run gen:api` regenerates `lib/api-types.ts` from `http://127.0.0.1:8000/openapi.json`.
+API types (S-006): after changing any backend route or response model, run
 
-Known lint debt: `npm run lint` fails on v0 pages (12 × `no-explicit-any`, X-007). Don't add new errors.
+```bash
+cd backend && .venv/bin/python scripts/export_openapi.py   # writes backend/openapi.json (offline, no .env)
+cd ../studycoach-frontend && npm run gen:api               # regenerates lib/api-types.ts
+```
+
+and commit both files. CI fails if either is stale. Import types from `lib/api-types.ts` (`components["schemas"]["..."]`); don't hand-write duplicates.
+
+Sign-in (A-014): password demo account or magic link via Supabase Auth. `lib/api.ts` sends `Authorization: Bearer <access token>` whenever a session exists; a 401 from `/api/v1/*` redirects to `/login`. The old random-UUID demo mode is gone.
+
+Known lint debt: `npm run lint` fails on v0 pages (11 × `no-explicit-any`, X-007). Don't add new errors.
 
 ## 4. Development database
 

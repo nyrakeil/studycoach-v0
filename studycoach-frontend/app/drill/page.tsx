@@ -25,28 +25,6 @@ type PatternRow = {
   metadata: Record<string, any>;
 };
 
-const DEMO_KEY = "sc_demo_user_id";
-
-function isUuid(v: string | null): v is string {
-  if (!v) return false;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    v.trim()
-  );
-}
-
-function getDemoUserId(): string | null {
-  try {
-    const raw = localStorage.getItem(DEMO_KEY);
-    if (raw && !isUuid(raw)) {
-      localStorage.removeItem(DEMO_KEY);
-      return null;
-    }
-    return isUuid(raw) ? raw.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
 function fmtTime(iso: string | null) {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -72,7 +50,7 @@ export default function DrillPage() {
   const [err, setErr] = useState<string | null>(null);
   const [out, setOut] = useState<any>(null);
 
-  // Auth gate (Supabase session OR demo UUID)
+  // Auth gate (Supabase session only; random demo IDs removed in A-014)
   useEffect(() => {
     (async () => {
       if (supabase) {
@@ -83,11 +61,6 @@ export default function DrillPage() {
         }
       }
 
-      const demo = getDemoUserId();
-      if (demo) {
-        setUserId(demo);
-        return;
-      }
 
       window.location.href = "/login";
     })();

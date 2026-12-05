@@ -2,51 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { clearLegacyDemoId, signInWithPassword } from "@/lib/auth";
 import { Card, Button, Input, Pill } from "@/components/UI";
-
-const DEMO_KEY = "sc_demo_user_id";
-
-// UUID validator (backend requires this exact shape)
-function isUuid(v: string | null): v is string {
-  if (!v) return false;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    v.trim()
-  );
-}
-
-function getDemoUserId(): string | null {
-  try {
-    const raw = localStorage.getItem(DEMO_KEY);
-    return isUuid(raw) ? raw.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-function setDemoUserId(id: string) {
-  try {
-    localStorage.setItem(DEMO_KEY, id);
-  } catch {}
-}
-
-function clearDemoUserId() {
-  try {
-    localStorage.removeItem(DEMO_KEY);
-  } catch {}
-}
-
-function makeUuid(): string {
-  // Best: real UUID
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  // Fallback: stable valid UUID (still passes backend)
-  // (Not ideal for uniqueness, but perfect for demos)
-  return "00000000-0000-0000-0000-000000000001";
-}
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState<number>(0);
@@ -56,14 +18,9 @@ export default function LoginPage() {
   }, [email, cooldownSec]);
 
   useEffect(() => {
-    // If already authenticated OR demo-mode active -> go straight to /diagnose
+    // Already signed in -> go straight to /diagnose. Old random demo IDs are discarded (A-014).
     (async () => {
-      const demo = getDemoUserId();
-      if (demo) {
-        window.location.href = "/diagnose";
-        return;
-      }
-
+      clearLegacyDemoId();
       if (supabase) {
         const { data } = await supabase.auth.getSession();
         if (data.session) window.location.href = "/diagnose";
@@ -107,7 +64,7 @@ export default function LoginPage() {
       if (status === 429 || String(error.message).toLowerCase().includes("rate")) {
         setCooldownSec(60);
         setErr(
-          "Email rate limit exceeded (Supabase). Use Demo Mode for now, or wait ~1 minute and try again."
+          "Email rate limit exceeded (Supabase). Use password sign-in, or wait ~1 minute and try again."
         );
         return;
       }
@@ -119,16 +76,17 @@ export default function LoginPage() {
     setSent(true);
   }
 
-  function useDemoMode() {
+  async function passwordSignIn() {
     setErr(null);
     setSent(false);
-
-    // IMPORTANT: must be a pure UUID (no prefix), or backend rejects it.
-    const id = makeUuid();
-
-    clearDemoUserId();
-    setDemoUserId(id);
-
+    if (!email.trim() || !password) return;
+    setBusy(true);
+    const error = await signInWithPassword(email, password);
+    setBusy(false);
+    if (error) {
+      setErr(error);
+      return;
+    }
     window.location.href = "/diagnose";
   }
 
@@ -139,13 +97,13 @@ export default function LoginPage() {
           <div>
             <div className="text-2xl font-semibold">Study Coach</div>
             <div className="mt-1 text-sm text-zinc-400">
-              Magic-link login. No passwords. Ship fast.
+              Sign in with your account, or get a magic link.
             </div>
           </div>
           <Pill>Dark • Minimal • Demo-ready</Pill>
         </div>
 
-        <Card title="Login" subtitle="Get a sign-in link in your email (or use Demo Mode).">
+        <Card title="Login" subtitle="Password sign-in (demo account) or an email magic link.">
           <div className="space-y-4">
             <Input
               value={email}
@@ -154,13 +112,20 @@ export default function LoginPage() {
               type="email"
             />
 
+            <Input
+              value={password}
+              onChange={setPassword}
+              placeholder="Password"
+              type="password"
+            />
+
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              <Button onClick={sendLink} disabled={!canSend}>
-                {cooldownSec > 0 ? `Wait ${cooldownSec}s` : "Send magic link"}
+              <Button onClick={passwordSignIn} disabled={busy || !email.trim() || !password}>
+                {busy ? "Signing in…" : "Sign in"}
               </Button>
 
-              <Button variant="ghost" onClick={useDemoMode}>
-                Use Demo Mode
+              <Button variant="ghost" onClick={sendLink} disabled={!canSend}>
+                {cooldownSec > 0 ? `Wait ${cooldownSec}s` : "Send magic link instead"}
               </Button>
             </div>
 
@@ -171,7 +136,7 @@ export default function LoginPage() {
             {err && <div className="text-sm text-red-400">{err}</div>}
 
             <div className="text-xs text-zinc-500">
-              Tip: For hackathon demos, Demo Mode is safer than OTP rate limits.
+              Demo: use the shared demo account (password sign-in avoids email rate limits).
             </div>
           </div>
         </Card>
