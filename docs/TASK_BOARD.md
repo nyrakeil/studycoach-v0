@@ -102,7 +102,7 @@ Not covered by this single call: the tighter lite-mode budgets (tutor 260, drill
 |---|---|---|---|---|---|---|
 | A-030 | Dashboard (minimal: next recommendation, recent activity) | A | P1 | A-024 | Renders with demo data | Backlog |
 | A-031 | Diagnosis / learn UI: grounding state, citations, diagnosis status, intervention, assessment hand-off | A | P0 | A-021 | All statuses visibly distinct; ungrounded and failure never look like a diagnosis | Backlog |
-| A-032 | Cognitive profile UI: misconceptions with history; mastery incl. "insufficient evidence" | A | P0 | A-024 | No percentage shown in the insufficient-evidence state | Backlog |
+| A-032 | Cognitive profile UI: misconceptions with history; mastery incl. "insufficient evidence" | A | P0 | A-024 | No percentage shown in the insufficient-evidence state | Done in code (`app/profile/page.tsx`): history per misconception, unverified count, no percentage for insufficient evidence, explicit "not available" while `mastery_available=false`. Live check pending (needs data, A-021/B-022) |
 | A-033 | Execution inspector UI (trace list + steps) | A | P1 | A-022 | Shows decisions and timings | Done in code (`app/inspector/page.tsx`, nav link). Shows status, per-step decision, timing and sanitised data. Live check pending: no traces are written until `/api/v1/learn` is wired (A-021) and 0006 is migrated |
 | A-034 | Cutover: frontend on v1; `LEGACY_V0_ROUTES_ENABLED=false` in production ⚠ | A | P0 | A-031, B-032 | v0 routes return 404 in production | Backlog |
 | A-035 | `scripts/reset_demo_user.py` (scoped to `DEMO_USER_ID`, `--confirm`) + demo account setup docs | A | P1 | A-017, B-023 | Refuses other IDs (test); production run ⚠ | Backlog |

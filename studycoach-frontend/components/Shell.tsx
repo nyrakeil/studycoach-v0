@@ -48,6 +48,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <NavLink href="/diagnose" label="Diagnose" />
             <NavLink href="/patterns" label="Patterns" />
             <NavLink href="/drill" label="Drill" />
+            <NavLink href="/profile" label="Profile" />
             <NavLink href="/inspector" label="Inspector" />
           </nav>
 
