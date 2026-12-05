@@ -224,6 +224,11 @@ Decision:
   These live in B's modules, and the OpenAPI schema exposes them for `npm run gen:api` (S-006).
 - **Dependency.** `python-multipart==0.0.20`, needed by FastAPI for the multipart upload.
 
+**D-029 · 2026-12-06 · Provisional (B-030..B-032) — Frontend types and client for B's pages.**
+- `lib/api-types.ts` is **generated**. The command was `openapi-typescript@7.4.4` over `app.openapi()` from `backend/main.py`, so B's pages use generated types rather than hand-written duplicates. S-006 (A) still owns adding `openapi-typescript` as a dev dependency and the `npm run gen:api` script that reproduces this file. Until then, regenerate with the same command in any PR that changes a response model.
+- B's pages call the API through `components/knowledge/client.ts`. It sends the Supabase access token as a Bearer token and reads both the `{error:{...}}` and `{detail:{...}}` error shapes. Switch to A's `lib/api.ts` once it injects the token (A-012/A-030).
+- Nav entries are added in a marked B block in `components/Shell.tsx` (TEAM_WORKSPACE).
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
