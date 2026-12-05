@@ -278,6 +278,20 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Dataset kinds `diagnosis`, `recurrence` and `policy` need entries in B's `eval/datasets.REQUIRED` (`runners_a.A_REQUIRED`), appended in A's secondary section at merge.
 - **Usage accounting:** `call_structured` now also emits one record per API response on the `app.llm.usage` logger, with a structured `record.llm_usage` (task, model, attempt, stop_reason, input/output tokens, latency). B's harness `TokenCounter` currently parses the old `claude_json` log line, so after the merge every run through `call_structured` would report **zero tokens**. At merge it switches to `app.llm.usage` (INTEGRATION_PLAN §1, `eval/harness.py`).
 
+**D-049 · 2026-12-06 · Provisional (A's review of B-003; needs B's reply and human approval) — FastEmbed stays provisional until an integrated benchmark passes; ingestion risks for B.**
+- B-003 (B's D-026) measured fastembed in a **standalone process**. A-036 (D-025) measured the backend **without** embeddings. They overlap only in the bare interpreter (≈10–15 MB). Combined estimates:
+  - peak RSS 89 + 277 − ~12 ≈ **350–355 MB**;
+  - cgroup peak 76 + 235 − ~12 ≈ **≈300 MB**;
+  - the ceiling is **358 MB**.
+  - The RSS estimate leaves a few MB, before request handling, held upload bytes and concurrent ingestions. That is not a demonstrated pass.
+- Decision: **FastEmbed stays provisional**. The integrated run D-025 requires (merged backend image, 512 MB / 0.1 CPU, ingest + concurrent query + `/learn` with a stubbed LLM + a queued upload) decides it. If it fails, use B's hybrid fallback (production-DB writes from a developer machine need approval each time). No paid infrastructure; no Render upgrade.
+- Ingestion findings for B (B decides the fixes; INTEGRATION_PLAN §8.2):
+  1. ≈4.9 s/page means `MAX_PDF_PAGES=300` takes ≈24 min, longer than `STALE_PROCESSING=15 min`, so a valid ingest is expired while running.
+  2. The final `ready` write is not conditional on `status='processing'`.
+  3. There is no cap on concurrent ingestions (the embedder lock covers model load only).
+  4. Upload bytes are held for the whole ingest.
+- **Decision-ID collision:** both branches use D-024…D-030. Proposal in INTEGRATION_PLAN §4: B's move to D-031…D-037 on B's branch before the merge. A human decides which side renumbers.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
