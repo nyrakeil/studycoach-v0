@@ -240,10 +240,10 @@ Tool: **Alembic** in `backend/migrations` ([D-006](DECISIONS.md)). Revision IDs 
 | Rev | Name | Owner | Depends on | Notes |
 |---|---|---|---|---|
 | `0001` | `baseline_v0` | A | — | **Implemented** (`migrations/versions/0001_baseline_v0.py`). Creates `attempts` and `memory_units` from `models.py`, plus `(user_id, …)` indexes, and enables RLS. Column-level equality with production is **not verified** (needs a schema-only dump, S-002). On production: **`alembic stamp 0001`, never `upgrade`** |
-| `0002` | `courses_concepts` | B | 0001 | + seed command (not in migration) |
+| `0002` | `courses_concepts` | B | 0001 | **Implemented** (`migrations/versions/0002_courses_concepts.py`, B-010): §2.1 as written + RLS + `courses.id` format check. Seed: `scripts/load_taxonomy.py --course llm` (idempotent) |
 | `0003` | `misconceptions_memory` | A | 0002 | Additive `ALTER attempts`; new memory tables |
-| `0004` | `documents_vectors` | B | 0003 | `CREATE EXTENSION vector` (needs S-002) |
-| `0005` | `assessment_mastery` | B | 0004 | |
+| `0004` | `documents_vectors` | B | 0003 | `CREATE EXTENSION vector` (needs S-002). Drafted in `migrations/pending/` until 0003 merges (D-024 #1) |
+| `0005` | `assessment_mastery` | B | 0004 | Drafted in `migrations/pending/` until 0003 merges (FK to `misconceptions`; D-024 #1) |
 | `0006` | `agent_traces` | A | 0005 | |
 
 Rules:

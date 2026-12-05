@@ -100,3 +100,45 @@ def _reset_env():
     set_env(ANTHROPIC_MODEL="", ANTHROPIC_API_KEY=PLACEHOLDER_KEY)
     yield
     set_env(ANTHROPIC_MODEL="", ANTHROPIC_API_KEY=PLACEHOLDER_KEY)
+
+# ---- B section (B may add fixtures below; TEAM_WORKSPACE §2) ---------------------------
+# DB-backed tests for B's engine. They need TEST_DATABASE_URL pointing at a DISPOSABLE
+# Postgres with pgvector (CI service container or local Docker) and are skipped otherwise.
+# Each test runs inside one outer transaction that is rolled back, so no rows persist;
+# code under test may call session.commit() (it commits a SAVEPOINT only).
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+
+
+@pytest.fixture(scope="session")
+def pg_engine():
+    if not TEST_DATABASE_URL:
+        pytest.skip("TEST_DATABASE_URL not set (needs a disposable Postgres)")
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine
+
+    from app.database import sqlalchemy_url
+
+    cfg = Config(os.path.join(BACKEND_DIR, "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", TEST_DATABASE_URL)
+    cfg.attributes["configure_logger"] = False
+    command.upgrade(cfg, "head")
+    engine = create_engine(sqlalchemy_url(TEST_DATABASE_URL), hide_parameters=True)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db_session(pg_engine):
+    from sqlalchemy.orm import Session
+
+    conn = pg_engine.connect()
+    outer = conn.begin()
+    session = Session(bind=conn, join_transaction_mode="create_savepoint")
+    try:
+        yield session
+    finally:
+        session.close()
+        outer.rollback()
+        conn.close()
