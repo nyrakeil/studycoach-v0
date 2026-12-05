@@ -50,7 +50,8 @@ def test_diagnosis_metrics_and_false_confirmation(stub_llm):
     ctx = NS(db=None, retrieve=lambda q: RET)
     out = ra.run_diagnosis(DS, _diag_items(), cfg("C2"), ctx)
     m = out["metrics"]
-    assert m["accuracy"]["value"] == 0.5 and m["confirmed_precision"]["value"] == 0.5
+    assert m["decision_accuracy"]["value"] == 0.5 and m["confirmed_precision"]["value"] == 0.5
+    assert m["raw_label_accuracy"]["value"] == 0.5 and m["unsupported_confirmation_rate"] == 0.0
     assert m["false_confirmation_rate"] == 1.0          # d2 gold "none" was confirmed: the safety metric
     assert m["needs_adjudication"] == 1 and m["failure_rate"] == 0.0
 
@@ -58,20 +59,31 @@ def test_diagnosis_metrics_and_false_confirmation(stub_llm):
 def test_diagnosis_failures_are_not_scored(stub_llm):
     llm_stub.fail("diagnosis", "unavailable")
     out = ra.run_diagnosis(DS, _diag_items(), cfg("C2"), NS(db=None, retrieve=lambda q: RET))
-    assert out["metrics"]["failure_rate"] == 1.0 and out["metrics"]["accuracy"]["n"] == 0
+    assert out["metrics"]["failure_rate"] == 1.0 and out["metrics"]["raw_label_accuracy"]["n"] == 0
     assert all(r["pred"] is None and r["error"] == "llm_unavailable" for r in out["records"])
 
 
-def test_a4_without_retrieval_never_confirms(stub_llm):
+def test_a4_gate_metrics_are_structural_and_raw_accuracy_still_compares(stub_llm):
     llm_stub.register("diagnosis", {"verdict": "misconception", "concept_id": MIS.concept_id,
                                     "misconception_id": MIS.misconception_id, "confidence": 0.95,
                                     "rationale": "r", "evidence_chunk_ids": [str(CHUNK)]})
     out = ra.run_diagnosis(DS, _diag_items()[:1], cfg("A4", retrieval=False), NS(db=None))
-    assert out["records"][0]["status"] == "low_confidence"  # no retrieved evidence (D-044)
+    rec, m = out["records"][0], out["metrics"]
+    assert rec["status"] == "low_confidence" and rec["raw"] == MIS.misconception_id  # gate, not ability
+    assert m["raw_label_accuracy"]["value"] == 1.0
+    for k in ra.GATE_DEPENDENT:
+        assert m[k] == {"not_comparable": ra.A4_STRUCTURAL}
+
+
+def test_raw_label_mapping():
+    from app.contracts.diagnosis import DiagnosisResult as D
+    assert ra.raw_label(D(status="unclassified", confidence=0.9, rationale="r")) == "other"
+    assert ra.raw_label(D(status="low_confidence", confidence=0.3, rationale="r")) == "abstain"
+    assert ra.raw_label(D(status="no_error", confidence=0.9, rationale="r")) == "none"
 
 
 def test_diagnosis_not_applicable_without_taxonomy_or_retriever():
-    with pytest.raises(ra.NotApplicable):
+    with pytest.raises(ra.NotApplicable, match="not comparable"):
         ra.run_diagnosis(DS, [], cfg("A2", taxonomy=False), NS(db=None))
     with pytest.raises(ra.NotApplicable):
         ra.run_diagnosis(DS, [], cfg("C2"), NS(db=None))
@@ -87,7 +99,8 @@ def test_recurrence_memory_vs_no_memory():
     with_mem = ra.run_recurrence(DS, REC, cfg("C2"), NS())
     no_mem = ra.run_recurrence(DS, REC, cfg("A1", memory=False), NS())
     no_orch = ra.run_recurrence(DS, REC, cfg("A3", orchestration=False), NS())
-    assert with_mem["simulated"] is True
+    assert with_mem["simulated"] is True and "NOT evidence of real student learning" in with_mem["evidence_type"]
+    assert with_mem["metrics"]["note"] == ra.SIMULATION_LABEL
     assert with_mem["metrics"]["recurrence_detected_rate"] == 1.0
     assert with_mem["metrics"]["targeted_on_repeat_rate"] == 1.0
     assert with_mem["metrics"]["targeted_on_first_rate"] == 0.0

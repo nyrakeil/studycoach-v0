@@ -31,13 +31,26 @@ A_REQUIRED: dict[str, tuple[str, ...]] = {
     "recurrence": ("learner", "steps"),
     "policy": ("signals", "gold_intervention"),
 }
-DIAGNOSIS_CONFIGS = ["C2", "A1", "A3", "A4"]   # A2 (no taxonomy) has no ID-level prediction: not registered
+DIAGNOSIS_CONFIGS = ["C2", "A1", "A3", "A4"]   # A2: not comparable (A2_NOT_COMPARABLE): not registered
 RECURRENCE_CONFIGS = ["C2", "A1", "A2", "A3", "A4"]
 POLICY_CONFIGS = ["C2", "A1", "A2", "A3", "A4"]
 
 
 class NotApplicable(RuntimeError):
     pass
+
+
+# Without retrieval nothing can be confirmed (D-044: confirmation needs a retrieved evidence
+# chunk). These metrics measure the gate, so for A4 they are structural, not a finding.
+GATE_DEPENDENT = ("decision_accuracy", "confirmed_precision", "coverage_on_taxonomy_items",
+                  "false_confirmation_rate", "unsupported_confirmation_rate", "abstention_rate")
+A4_STRUCTURAL = ("structural: without retrieval no diagnosis can be confirmed (D-044); compare A4 "
+                 "with C2 on raw_label_accuracy only")
+# A2 (no taxonomy): the model would answer in free text. No validated mapping from free text to
+# the reference IDs exists: string/alias matching is unreliable, and an LLM mapper given the
+# taxonomy would re-introduce the very component the ablation removes. Reported as not comparable.
+A2_NOT_COMPARABLE = ("not comparable: no validated mapping from free-text diagnoses to reference "
+                     "taxonomy IDs (a taxonomy-aware mapper would re-introduce the ablated component)")
 
 
 # ---- small metric helpers (switch to eval.metrics.summary/cohens_kappa after the merge) ----
@@ -93,6 +106,7 @@ def _empty_retrieval():
 
 
 def predicted_label(d) -> str:
+    """The system's final claim: only a confirmed misconception counts as one."""
     if d.status == "confirmed":
         return d.misconception_id
     if d.status == "no_error":
@@ -100,14 +114,38 @@ def predicted_label(d) -> str:
     return "abstain"  # low_confidence / unclassified: not a claim
 
 
+def raw_label(d) -> str:
+    """The model's diagnosis BEFORE the confirmation gate (confidence threshold + evidence).
+    A valid taxonomy proposal keeps its ID even when it is low_confidence; `unclassified`
+    (other_error or an ID outside the taxonomy) maps to "other"; an `unclear` verdict abstains."""
+    if d.misconception_id:
+        return d.misconception_id
+    if d.status == "no_error":
+        return "none"
+    if d.status == "unclassified":
+        return "other"
+    return "abstain"
+
+
 def run_diagnosis(ds, items: list[dict], cfg, ctx) -> dict:
-    """Diagnosis accuracy and safety vs human gold. Memory/orchestration do not affect a single
-    diagnosis, so C2, A1 and A3 give the same numbers (config-independent, like B's retrieval).
-    A4 runs without retrieved evidence: under D-044 it can never confirm (reported, not hidden)."""
+    """Diagnosis vs human gold, with ability and gating reported separately:
+
+    - raw_label_accuracy:     the model's label before the confirmation gate (diagnostic ability);
+    - confirmed_precision:    evidence-grounded confirmations that match gold;
+    - coverage:               share of in-taxonomy gold items that end up confirmed;
+    - false_confirmation:     confirmed although gold is "none"/"other";
+    - unsupported_confirmation: confirmed without a retrieved evidence chunk (integrity check;
+                              0 by construction under D-044, reported so a regression shows);
+    - abstention_rate, decision_accuracy (final claim, abstentions count as not correct).
+
+    Memory/orchestration do not affect a single diagnosis, so C2, A1 and A3 give the same
+    numbers. A4 (no retrieval) cannot confirm BY CONSTRUCTION (D-044): its gate-dependent
+    metrics are reported as not comparable, not as evidence of weaker diagnosis; only
+    raw_label_accuracy compares A4 with C2."""
     from app.intelligence import diagnosis
 
     if not cfg.taxonomy:
-        raise NotApplicable("diagnosis without a taxonomy has no ID-level prediction")
+        raise NotApplicable(A2_NOT_COMPARABLE)
     retrieve = getattr(ctx, "retrieve", None)
     if cfg.retrieval and retrieve is None:
         raise NotApplicable("config needs retrieval: ctx.retrieve not provided")
@@ -120,7 +158,9 @@ def run_diagnosis(ds, items: list[dict], cfg, ctx) -> dict:
         out, dt, err = _timed(call)
         g = gold_label(it)
         records.append({"id": it["id"], "gold": g, "pred": None if err else predicted_label(out),
+                        "raw": None if err else raw_label(out),
                         "status": None if err else out.status, "confidence": None if err else out.confidence,
+                        "n_evidence": None if err else len(out.evidence_chunk_ids),
                         "error": err, "latency_s": round(dt, 4)})
         if err is None:
             lat.append(dt)
@@ -130,20 +170,30 @@ def run_diagnosis(ds, items: list[dict], cfg, ctx) -> dict:
     not_misc = [r for r in ok if r["gold"] in ("none", "other")]
     pairs = [(it["labels"].get("A"), it["labels"].get("B")) for it in items
              if it["labels"].get("A") and it["labels"].get("B")]
-    return {"records": records, "metrics": {
-        "accuracy": _summary([1.0 if r["pred"] == r["gold"] else 0.0 for r in ok]),
+    metrics = {
+        "raw_label_accuracy": _summary([1.0 if r["raw"] == r["gold"] else 0.0 for r in ok]),
+        "decision_accuracy": _summary([1.0 if r["pred"] == r["gold"] else 0.0 for r in ok]),
         "confirmed_precision": _summary([1.0 if r["pred"] == r["gold"] else 0.0 for r in confirmed]),
         "coverage_on_taxonomy_items": _rate([r["status"] == "confirmed" for r in in_tax]),
         "false_confirmation_rate": _rate([r["status"] == "confirmed" for r in not_misc]),
+        "unsupported_confirmation_rate": _rate([not r["n_evidence"] for r in confirmed]),
         "abstention_rate": _rate([r["pred"] == "abstain" for r in ok]),
         "human_human_kappa": {"kappa": _kappa([p[0] for p in pairs], [p[1] for p in pairs]), "n": len(pairs)},
         "needs_adjudication": sum(1 for r in records if r["gold"] is None),
         "latency_p50_s": sorted(lat)[len(lat) // 2] if lat else None,
         "failure_rate": _rate([r["error"] is not None for r in records]),
-    }}
+    }
+    if not cfg.retrieval:
+        for k in GATE_DEPENDENT:
+            metrics[k] = {"not_comparable": A4_STRUCTURAL}
+    return {"records": records, "metrics": metrics}
 
 
 # ---- recurrence (simulated, oracle diagnoses) -------------------------------------------
+
+SIMULATION_LABEL = ("SIMULATION: scripted learners with oracle (gold) diagnoses. Measures whether memory "
+                    "and policy react to repeats; it is NOT evidence of real student learning outcomes.")
+
 
 def run_recurrence(ds, items: list[dict], cfg, ctx) -> dict:
     from app.contracts.diagnosis import DiagnosisResult
@@ -170,12 +220,12 @@ def run_recurrence(ds, items: list[dict], cfg, ctx) -> dict:
                             "occurrence": occurrence, "remembered_count": remembered, "intervention": itype})
     repeats = [r for r in records if r["occurrence"] >= 2]
     firsts = [r for r in records if r["occurrence"] == 1]
-    return {"simulated": True, "records": records, "metrics": {
+    return {"simulated": True, "evidence_type": SIMULATION_LABEL, "records": records, "metrics": {
         "recurrence_detected_rate": _rate([r["remembered_count"] >= 2 for r in repeats]),
         "targeted_on_repeat_rate": _rate([r["intervention"] == "targeted_contrast" for r in repeats]),
         "targeted_on_first_rate": _rate([r["intervention"] == "targeted_contrast" for r in firsts]),
         "n_steps": len(records), "n_repeats": len(repeats),
-        "note": "simulated learners, oracle diagnoses: measures memory + policy only",
+        "note": SIMULATION_LABEL,
     }}
 
 
