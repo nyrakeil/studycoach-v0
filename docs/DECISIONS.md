@@ -262,6 +262,13 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Measured: diagnosis 3,899 ms, 3,913 input / 245 output tokens; explanation 5,733 ms, 1,205 input / 561 output tokens. Total 2 requests, 5,118 / 806 tokens. Record: `docs/verification/m4_structured_outputs_2026-12-06.json`.
 - Not covered by this check: other models in `claude_models._PROFILES`, refusal and truncation on the live API (covered offline), and answer quality (that is evaluation, not this check).
 
+**D-047 · 2026-12-06 · Accepted (A); schema part needs B's 👍 in S-004 — Learn idempotency and transaction boundaries (M3, M2).**
+- `POST /api/v1/learn` requires `Idempotency-Key: <uuid>`: one key per user action, reused on retry. Scope: unique `(user_id, idempotency_key)` on `attempts`. `X-Request-ID` is not used for this (client-chosen free text, not user-scoped); traces store it as text (≤ 64 chars), so `agent_traces.request_id` becomes `text`.
+- Migration 0003 replaces the planned `attempts.request_id uuid` with `idempotency_key uuid`, `request_hash text` (SHA-256 of the canonical request body), `response jsonb` (for replay), `claimed_at timestamptz` and `attempt_count int`, and adds `in_progress` to the status check.
+- Protocol (`app/intelligence/idempotency.py`): claim with `INSERT … ON CONFLICT DO NOTHING` in its own committed transaction (exactly one concurrent winner). If the key exists: different hash → 409 `idempotency_conflict`; completed/ungrounded/clarify → replay the stored response with no LLM call and no new evidence; `in_progress` within a 180 s lease → 409 `request_in_progress` + `Retry-After`; `failed`, or `in_progress` past the lease → atomic reclaim (`UPDATE … WHERE status …`, one winner). A reclaimed attempt keeps its id, so observations stay idempotent on `(attempt, attempt_id, misconception)`; a stored diagnosis is reused instead of calling the LLM again.
+- Transaction boundaries for the wired endpoint (replaces "run_learn owns one transaction", D-029): (1) claim, commit; (2) retrieval and learner-state reads, then end the transaction **before** each LLM call, so no connection is held idle in a transaction during model calls; (3) one write transaction for attempt fields + observation/stats + trace + stored response, commit; (4) assessment generation in its own transaction (savepoint today, D-044), and the stored response updated after it. On failure: rollback, mark the attempt `failed` (retryable), write the failed trace.
+- Verified on Postgres with the assembled chain (`PENDING_CHAIN_DIR`): one winner for 8 concurrent claims and for 5 concurrent reclaims; keys per user; lease expiry; hash mismatch refused.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

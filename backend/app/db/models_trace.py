@@ -17,7 +17,7 @@ class AgentTrace(Base):
     user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
     workflow = Column(Text, nullable=False)
     status = Column(Text, nullable=False)
-    request_id = Column(UUID(as_uuid=True), nullable=True)
+    request_id = Column(Text, nullable=True)  # X-Request-ID string (<= 64 chars), not a UUID
     model = Column(Text, nullable=True)
     started_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     finished_at = Column(DateTime(timezone=True), nullable=True)

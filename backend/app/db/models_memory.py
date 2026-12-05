@@ -26,7 +26,7 @@ class Misconception(Base):
     description = Column(Text, nullable=False)
     correct = Column(Text, nullable=False)
     status = Column(Text, nullable=False, server_default="active")
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class MisconceptionObservation(Base):

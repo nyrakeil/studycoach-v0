@@ -76,10 +76,12 @@ misconceptions(id text PK, course_id text not null FK courses, concept_id text n
 
 -- v0 table extended (additive, nullable; existing rows untouched)
 ALTER TABLE attempts ADD COLUMN course_id text, ADD COLUMN status text
-  check (status in ('completed','ungrounded','clarify','failed','legacy')),
+  check (status in ('in_progress','completed','ungrounded','clarify','failed','legacy')),
   ADD COLUMN concept_id text, ADD COLUMN misconception_id text, ADD COLUMN diagnosis_status text,
-  ADD COLUMN confidence real, ADD COLUMN trace_id uuid, ADD COLUMN request_id uuid;
-  unique (user_id, request_id) where request_id is not null      -- learn idempotency
+  ADD COLUMN confidence real, ADD COLUMN trace_id uuid,
+  ADD COLUMN idempotency_key uuid, ADD COLUMN request_hash text,      -- D-047 (was: request_id uuid)
+  ADD COLUMN response jsonb, ADD COLUMN claimed_at timestamptz, ADD COLUMN attempt_count int;
+  unique (user_id, idempotency_key) where idempotency_key is not null   -- learn idempotency (D-047)
   index (user_id, created_at desc)
 
 misconception_observations(            -- APPEND-ONLY: no UPDATE/DELETE in app code
@@ -168,7 +170,7 @@ mastery_events(id uuid PK, user_id uuid not null, concept_id text not null, subm
 
 ```sql
 agent_traces(id uuid PK, user_id uuid not null, workflow text not null check (workflow in ('learn','submit','ingest')),
-  status text not null, request_id uuid, model text, started_at timestamptz not null, finished_at timestamptz,
+  status text not null, request_id text /* X-Request-ID, <= 64 chars (D-047) */, model text, started_at timestamptz not null, finished_at timestamptz,
   duration_ms int, error_code text)
   index (user_id, started_at desc)
 
@@ -244,10 +246,10 @@ Tool: **Alembic** in `backend/migrations` ([D-006](DECISIONS.md)). Revision IDs 
 |---|---|---|---|---|
 | `0001` | `baseline_v0` | A | — | **Implemented** (`migrations/versions/0001_baseline_v0.py`). Creates `attempts` and `memory_units` from `models.py`, plus `(user_id, …)` indexes, and enables RLS. Column-level equality with production is **not verified** (needs a schema-only dump, S-002). On production: **`alembic stamp 0001`, never `upgrade`** |
 | `0002` | `courses_concepts` | B | 0001 | + seed command (not in migration) |
-| `0003` | `misconceptions_memory` | A | 0002 | Additive `ALTER attempts`; new memory tables |
+| `0003` | `misconceptions_memory` | A | 0002 | Additive `ALTER attempts`; new memory tables. **Written** (`migrations/pending/0003_misconceptions_memory.py`); moves to `versions/` at merge. Verified locally on a disposable Postgres with B's 0002/0004/0005: upgrade, downgrade, upgrade and ORM consistency (`tests/test_schema_consistency.py`) |
 | `0004` | `documents_vectors` | B | 0003 | `CREATE EXTENSION IF NOT EXISTS vector` (pgvector 0.8.0 already installed on production, D-024) |
 | `0005` | `assessment_mastery` | B | 0004 | |
-| `0006` | `agent_traces` | A | 0005 | |
+| `0006` | `agent_traces` | A | 0005 | **Written** (`migrations/pending/0006_agent_traces.py`), verified the same way |
 
 Rules:
 

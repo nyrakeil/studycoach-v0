@@ -44,11 +44,11 @@ def sanitize(value: Any, depth: int = 0) -> Any:
 
 class TraceRecorder:
     def __init__(self, db: Session, *, user_id: UUID, workflow: Literal["learn", "submit", "ingest"],
-                 request_id: Optional[UUID] = None, model: Optional[str] = None):
+                 request_id: Optional[str] = None, model: Optional[str] = None):
         self.db = db
         self.user_id = user_id
         self.workflow = workflow
-        self.request_id = request_id
+        self.request_id = request_id[:64] if request_id else None
         self.model = model
         self.trace_id = uuid.uuid4()
         self.started_at = datetime.now(timezone.utc)
