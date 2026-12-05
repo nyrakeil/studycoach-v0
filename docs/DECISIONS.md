@@ -135,6 +135,36 @@ Consequences:
 - Parsed with `yaml.safe_load` only.
 - 0003 needs a `correct text` column on `misconceptions` (additive to DATABASE_SCHEMA §2.2; A owns that table).
 
+**D-024 · 2026-12-05 · Provisional (B-001) — Developer B's review of code, blueprint and contracts.**
+Each item says what B will do. Items marked *needs A* wait for A's 👍; nothing here changes an A-owned file.
+
+1. **Migration chain vs. unmerged 0003 (*needs A*).** DATABASE_SCHEMA §6 says "write yours against the agreed `down_revision` anyway". In practice, a revision whose `down_revision` (`0003`) does not exist makes Alembic fail to load the script directory, so every `alembic` command and `tests/test_migrations.py` would fail in CI. B therefore keeps `0004_documents_vectors` and `0005_assessment_mastery` in `backend/migrations/pending/` (not on Alembic's version path) with the agreed `down_revision`s, and moves them into `versions/` in the same PR that follows A-015's merge. Until then, B's DB-backed tests build B's tables from the ORM metadata on the disposable test database. **Request to A:** land `0003` early in M1. 0005 cannot exist without it (`assessments.target_misconception_id` references `misconceptions`).
+2. **`CREATE EXTENSION vector WITH SCHEMA extensions` fails on plain Postgres** (local Docker and the CI service have no `extensions` schema). 0004 creates the extension in `extensions` when that schema exists (Supabase), otherwise in the default schema, and no-ops when it is already installed. The `vector` type and the `<=>` operator are then resolved through `search_path`. **To verify (S-002, read-only):** `show search_path` for the `DATABASE_URL` role on Supabase includes `extensions`.
+3. **The 384-dimension column depends on D-007.** `vector(384)` holds only if the model stays `bge-small-en-v1.5` (local, or the same model served by an API). 0004 is finalised after B-003. Every chunk records `embedding_model`/`embedding_dim`, and retrieval filters on the model.
+4. **Sufficiency thresholds τ₁=0.55 / τ₂=0.45 are probably too low for bge-small.** BGE cosine similarities are compressed into a high band, so unrelated text often scores above 0.5. The thresholds become settings (`RETRIEVAL_TAU1`, `RETRIEVAL_TAU2`), queries use the BGE query instruction prefix, and the B-003 benchmark measures related vs. unrelated similarity. Final values are calibrated on the retrieval set (B-004/S-042); until then they are explicitly provisional.
+5. **Second submission to an already graded item.** The schema has `UNIQUE (assessment_id)` (one graded answer per item), but the contract only described key reuse. A new key on a graded item returns **409 `idempotency_conflict`**; no new error code is added. `submit()` raises `IdempotencyConflict` for both (API_CONTRACTS §4.8).
+6. **When grading produces a misconception observation.** BLUEPRINT §7 step 15 says "if graded evidence confirms it"; ARCHITECTURE §5 says "if incorrect with the targeted misconception". B's grader output therefore includes `misconception_evident` + `confidence`. Only an incorrect or partially correct answer on an item that has a `target_misconception_id` produces a `DiagnosisResult` for `record_observation(source_type="assessment")`: `confirmed` if evident with confidence ≥ 0.7 (same threshold as diagnosis), otherwise `low_confidence` (unverified path). Correct answers and grading failures never produce observations.
+7. **Q6 resolved for the MVP:** `partially_correct` counts as **incorrect** in BKT (conservative; BLUEPRINT §8.8). Fractional evidence can be revisited with X-002.
+8. **Remediation loop (§7.1 "at most 2 loops").** Computed by B from `mastery_events`: after 2 consecutive incorrect results on a concept, the recommendation is still `remediate`, but with `target_concept_id` set to its weakest direct prerequisite (if any). This keeps the `Recommendation` contract unchanged.
+9. **Interrupted ingestion.** Ingestion runs as an in-process background task. If Render restarts mid-ingestion, a document would stay `processing` forever. Reads mark documents still `processing` after 15 minutes as `failed` with `error_code=ingestion_interrupted`, so the UI never spins indefinitely.
+10. **Quarantined chunks are embedded too.** `document_chunks.embedding_model`/`embedding_dim` are `NOT NULL`, so screened-out chunks are embedded like the others and excluded from retrieval by the `WHERE NOT quarantined` filter. This avoids a schema change at the cost of a few extra embeddings.
+11. **Until A's modules land, B uses seams, never fakes in production:**
+    - *LLM:* B calls a thin B-side port that uses `app.llm.client.call_structured` when it exists and, until then, an adapter over the current shared entry `services.claude_json.call_claude_json`. The adapter maps `ClaudeResponseError` and the no-key `{"fallback": true}` reply to `LLMError`, so they are never treated as content. Tests inject `app.stubs.llm`.
+    - *Auth:* B's routers depend on a **fail-closed** placeholder (always 401) until A-012's `get_current_user` exists. Tests override it.
+    - *Memory:* `submit()` resolves `app.intelligence.memory.record_observation` lazily. If it is missing, no observation is written (logged), never a fake one.
+12. **Dependencies:** `app/intelligence/taxonomy.py` imports `yaml`, but PyYAML is not in `requirements.txt` (it is only installed transitively via `anthropic → tokenizers → huggingface-hub`). B appends an explicit `PyYAML` pin with the loader (B-010). That is an addition, not a bump.
+13. **Windows portability (for A):** `tests/test_contracts.py::test_production_code_never_imports_stubs` and `tests/test_llm_migration.py::test_retired_model_not_used_as_literal` read files without `encoding="utf-8"` and fail on Windows (cp1252). CI on Linux is unaffected. Suggested fix: pass `encoding="utf-8"`.
+
+**D-025 · 2026-12-05 · Open (S-004 input from B) — Schema review notes for B's tables. No change is applied without A's 👍.**
+B implements DATABASE_SCHEMA §2.1, §2.3 and §2.4 **as written**. Proposed refinements, all additive and optional for the MVP:
+- `documents`: enumerate `error_code` (`parse_failed`, `no_text`, `too_many_pages`, `embedding_failed`, `ingestion_interrupted`) in a CHECK; `byte_size > 0`.
+- `document_chunks`: allow `embedding`, `embedding_model` and `embedding_dim` to be NULL for quarantined chunks, with `CHECK (quarantined OR embedding IS NOT NULL)`. That would save embedding flagged chunks (see D-024 #10).
+- `assessments`: `CHECK (kind <> 'mcq' OR options IS NOT NULL)`.
+- `assessment_submissions`: index `(user_id, created_at DESC)` for practice history.
+- `mastery_states`: index `(user_id, course_id)` for the profile query.
+- `mastery_events`: add `assessment_id` so `distinct_items` can be rebuilt from events alone (today it lives only in `mastery_states`).
+- Revision order unchanged. The blocker is the 0003 dependency (D-024 #1).
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
@@ -144,6 +174,6 @@ Consequences:
 | Q3 | Render plan and RAM; is pgvector available on the Supabase project? | A (S-002) → B (B-003) | Dec 6 |
 | Q4 | Dev database: local Docker Postgres + pgvector, or a free second Supabase project? | A+B (S-005) | Dec 6 |
 | Q5 | When grounding is insufficient: refuse, or give a general explanation clearly labelled "not from your materials"? MVP: label it and skip the assessment | A | Dec 8 |
-| Q6 | Does `partially_correct` count as incorrect in BKT (current choice) or as fractional evidence? | B | Dec 9 |
+| Q6 | ~~Does `partially_correct` count as incorrect in BKT (current choice) or as fractional evidence?~~ **Resolved (D-024 #7): incorrect for the MVP** | B | Done |
 | Q7 | Keep the v0 exam-context (JEE/NEET) options in the 1.0 UI? Proposal: hide them for the LLM course | A | Dec 9 |
 | Q8 | Production cutover timing for v1, and whether production v0 data needs cleanup first (A-004) | A (approval) | Dec 11 |
