@@ -1,0 +1,303 @@
+# backend/data/taxonomy/llm/misconceptions.yaml
+# Owner: A (A-010). Course: Introduction to LLMs.
+#
+# STATUS: DRAFT, NOT YET HUMAN-REVIEWED. Drafted with AI assistance (see
+# docs/AI_USAGE_LOG.md). Concept IDs follow the PROJECT_BLUEPRINT §8.10 draft and
+# must be re-checked against B's concepts.yaml (B-002) before loading.
+#
+# Rules (D-015):
+# - id = <concept_id>.<slug>; ids are stable and never reused with another meaning.
+# - Retire an entry with `status: deprecated`; never delete or rename it once loaded.
+# - Only this reviewed file feeds the taxonomy. LLM-generated labels are never added automatically.
+#
+# Fields: id, concept_id, name (short label), description (the mistaken belief),
+# correct (the accurate view, used for targeted contrast), status (active|deprecated).
+course_id: llm
+version: 1
+review_status: draft
+misconceptions:
+  # --- probability_softmax ---------------------------------------------------
+  - id: llm.probability_softmax.outputs_are_calibrated_confidence
+    concept_id: llm.probability_softmax
+    name: Softmax output is calibrated confidence
+    description: Treats a softmax probability as a reliable estimate of how likely the prediction is to be correct.
+    correct: Softmax only normalises logits into a distribution; whether those probabilities match empirical accuracy (calibration) must be measured and often does not hold.
+    status: active
+  - id: llm.probability_softmax.scores_are_independent
+    concept_id: llm.probability_softmax
+    name: Softmax scores are independent
+    description: Believes raising one logit leaves the probabilities of the other classes unchanged.
+    correct: Softmax couples all outputs through the shared normaliser; increasing one logit lowers every other probability.
+    status: active
+
+  # --- tokenization ----------------------------------------------------------
+  - id: llm.tokenization.tokens_are_words
+    concept_id: llm.tokenization
+    name: Tokens are words
+    description: Believes each token corresponds to exactly one word.
+    correct: Subword tokenizers (BPE, WordPiece, unigram) split text into pieces that can be whole words, word fragments, punctuation or bytes; token counts differ from word counts.
+    status: active
+  - id: llm.tokenization.unknown_words_unrepresentable
+    concept_id: llm.tokenization
+    name: Unseen words cannot be represented
+    description: Believes a model cannot process a word that was not in its training vocabulary.
+    correct: Subword and byte-level tokenizers compose any string from smaller pieces, so novel words are represented (though possibly less well).
+    status: active
+  - id: llm.tokenization.model_sees_characters
+    concept_id: llm.tokenization
+    name: The model sees individual characters
+    description: Believes the model directly perceives letters, so tasks like counting letters or reversing strings should be trivial.
+    correct: The model receives token IDs, not characters; character-level structure inside a token is only indirectly available, which is why such tasks can fail.
+    status: active
+
+  # --- embeddings --------------------------------------------------------------
+  - id: llm.embeddings.similarity_means_truth
+    concept_id: llm.embeddings
+    name: Embedding similarity means truth
+    description: Believes that a high cosine similarity between a claim and a passage means the passage supports or confirms the claim.
+    correct: Similarity measures relatedness in the embedding space; a passage that contradicts a claim can be highly similar to it.
+    status: active
+  - id: llm.embeddings.input_embedding_is_contextual
+    concept_id: llm.embeddings
+    name: Input embeddings already encode context
+    description: Believes a token's input embedding already reflects its meaning in the current sentence (e.g. "bank" as river vs. finance).
+    correct: The input embedding is a fixed lookup per token; context-dependent meaning emerges in the hidden states after attention layers mix information across positions.
+    status: active
+
+  # --- language_modeling ------------------------------------------------------
+  - id: llm.language_modeling.looks_up_facts_in_database
+    concept_id: llm.language_modeling
+    name: The model looks facts up in a database
+    description: Believes an LLM answers by retrieving stored records from an internal database.
+    correct: A plain LLM predicts the next token from patterns encoded in its weights; there is no record lookup unless a retrieval tool is added.
+    status: active
+  - id: llm.language_modeling.generates_whole_answer_at_once
+    concept_id: llm.language_modeling
+    name: The whole answer is produced at once
+    description: Believes the model plans and emits the full response in a single step.
+    correct: Autoregressive models generate one token at a time, each conditioned on the prompt and all previously generated tokens.
+    status: active
+
+  # --- attention ---------------------------------------------------------------
+  - id: llm.attention.weights_are_symmetric
+    concept_id: llm.attention
+    name: Attention is symmetric
+    description: Believes the attention weight from token i to token j equals the weight from j to i.
+    correct: Weights come from query-key scores with separate projections and a row-wise softmax, so attention is generally asymmetric.
+    status: active
+
+  # --- sdpa (scaled dot-product attention) -------------------------------------
+  - id: llm.sdpa.scaling_for_efficiency
+    concept_id: llm.sdpa
+    name: Scaling by sqrt(d_k) is for speed
+    description: Believes the 1/sqrt(d_k) factor exists to make attention cheaper to compute.
+    correct: Dot products grow in variance with d_k; scaling keeps logits in a range where softmax does not saturate, preserving useful gradients. It does not change the cost.
+    status: active
+  - id: llm.sdpa.softmax_over_wrong_axis
+    concept_id: llm.sdpa
+    name: Softmax normalises over the wrong axis
+    description: Believes the softmax normalises each key's scores across all queries.
+    correct: For each query, softmax normalises across the keys, so each query's attention weights sum to 1.
+    status: active
+
+  # --- self_attention -----------------------------------------------------------
+  - id: llm.self_attention.weights_are_explanations
+    concept_id: llm.self_attention
+    name: Attention weights explain the output
+    description: Believes the attention weights show why the model produced its answer.
+    correct: Attention weights show how information is mixed in one layer and head; they are not a faithful explanation of the model's overall decision.
+    status: active
+  - id: llm.self_attention.qkv_identical
+    concept_id: llm.self_attention
+    name: Queries, keys and values are the same vectors
+    description: Believes Q, K and V are identical copies of the input in self-attention.
+    correct: Q, K and V come from the same input but through three different learned projection matrices.
+    status: active
+  - id: llm.self_attention.decoder_sees_future_tokens
+    concept_id: llm.self_attention
+    name: A decoder can attend to future tokens
+    description: Believes a decoder-only model attends to tokens that come later in the sequence.
+    correct: A causal mask blocks attention to later positions, so each token attends only to itself and earlier tokens.
+    status: active
+
+  # --- multi_head_attention ----------------------------------------------------
+  - id: llm.multi_head_attention.heads_see_different_inputs
+    concept_id: llm.multi_head_attention
+    name: Each head sees a different part of the input
+    description: Believes the sequence is split so each head attends to a different subset of tokens.
+    correct: Every head attends over the full sequence, using its own learned projections into a lower-dimensional subspace.
+    status: active
+
+  # --- positional_encoding ------------------------------------------------------
+  - id: llm.positional_encoding.order_is_implicit
+    concept_id: llm.positional_encoding
+    name: Word order is implicit in attention
+    description: Believes attention naturally knows token order without any positional information.
+    correct: Attention without positional information is permutation-equivariant; order must be injected through positional encodings (absolute, learned or rotary).
+    status: active
+
+  # --- transformer_architecture -------------------------------------------------
+  - id: llm.transformer_architecture.processes_tokens_sequentially
+    concept_id: llm.transformer_architecture
+    name: Transformers process tokens one by one like RNNs
+    description: Believes a transformer must process the input sequence step by step, even in training.
+    correct: Within a layer, all positions are processed in parallel; only autoregressive generation is sequential across output tokens.
+    status: active
+
+  # --- pretraining ---------------------------------------------------------------
+  - id: llm.pretraining.requires_labeled_data
+    concept_id: llm.pretraining
+    name: Pretraining needs labelled examples
+    description: Believes pretraining relies on human-labelled question-answer pairs.
+    correct: Pretraining is self-supervised next-token prediction on raw text; the labels are the text itself.
+    status: active
+
+  # --- scaling_laws ---------------------------------------------------------------
+  - id: llm.scaling_laws.parameters_alone_suffice
+    concept_id: llm.scaling_laws
+    name: More parameters alone always helps
+    description: Believes increasing parameter count improves a model regardless of training data and compute.
+    correct: Loss depends jointly on parameters, data and compute; compute-optimal training scales data along with model size.
+    status: active
+  - id: llm.scaling_laws.predicts_specific_capabilities
+    concept_id: llm.scaling_laws
+    name: Scaling laws predict specific abilities
+    description: Believes scaling laws tell you when a particular capability will appear.
+    correct: Scaling laws describe smooth trends in aggregate loss; downstream task performance can change abruptly and is not directly predicted by them.
+    status: active
+
+  # --- fine_tuning ---------------------------------------------------------------
+  - id: llm.fine_tuning.reliably_adds_knowledge
+    concept_id: llm.fine_tuning
+    name: Fine-tuning reliably adds new facts
+    description: Believes fine-tuning on a few documents reliably teaches the model new factual knowledge it can recall accurately.
+    correct: Fine-tuning mainly shapes behaviour and style; injecting new facts is unreliable and can increase hallucination. Retrieval is usually better for new knowledge.
+    status: active
+  - id: llm.fine_tuning.cannot_harm_other_skills
+    concept_id: llm.fine_tuning
+    name: Fine-tuning cannot hurt other abilities
+    description: Believes fine-tuning on one task leaves the model's other capabilities unchanged.
+    correct: Updating weights for one task can degrade others (catastrophic forgetting); methods like mixing data or parameter-efficient tuning mitigate it.
+    status: active
+
+  # --- instruction_tuning ----------------------------------------------------------
+  - id: llm.instruction_tuning.just_more_pretraining
+    concept_id: llm.instruction_tuning
+    name: Instruction tuning is just more pretraining
+    description: Believes instruction tuning is simply continued pretraining on more web text.
+    correct: Instruction tuning is supervised training on instruction-response examples that changes how the model follows requests, not mainly what it knows.
+    status: active
+
+  # --- rlhf -------------------------------------------------------------------------
+  - id: llm.rlhf.teaches_facts
+    concept_id: llm.rlhf
+    name: RLHF teaches facts
+    description: Believes RLHF is the stage where the model learns factual knowledge.
+    correct: RLHF optimises outputs toward a learned model of human preferences (helpfulness, harmlessness, style); knowledge comes mostly from pretraining.
+    status: active
+  - id: llm.rlhf.reward_equals_correctness
+    concept_id: llm.rlhf
+    name: The reward model measures correctness
+    description: Believes a high reward-model score means the answer is correct.
+    correct: The reward model is a learned proxy for human preference; it can be exploited (reward hacking) and can prefer confident or verbose answers that are wrong.
+    status: active
+
+  # --- decoding_strategies ------------------------------------------------------------
+  - id: llm.decoding_strategies.greedy_finds_most_likely_sequence
+    concept_id: llm.decoding_strategies
+    name: Greedy decoding finds the most likely sequence
+    description: Believes picking the most likely token at each step yields the most probable overall sequence.
+    correct: Greedy choices are locally optimal; a lower-probability token now can lead to a higher-probability full sequence, which is why beam search exists.
+    status: active
+  - id: llm.decoding_strategies.top_p_keeps_fixed_count
+    concept_id: llm.decoding_strategies
+    name: Top-p keeps a fixed number of tokens
+    description: Believes nucleus (top-p) sampling always keeps the same number of candidate tokens.
+    correct: Top-p keeps the smallest set whose cumulative probability reaches p, so the set size varies with how peaked the distribution is (unlike top-k).
+    status: active
+
+  # --- sampling_temperature -------------------------------------------------------------
+  - id: llm.sampling_temperature.increases_accuracy
+    concept_id: llm.sampling_temperature
+    name: Higher temperature is more accurate
+    description: Believes raising the temperature makes the model's answers more correct or more intelligent.
+    correct: Temperature rescales logits; higher values flatten the distribution and increase randomness and diversity, not accuracy.
+    status: active
+  - id: llm.sampling_temperature.zero_guarantees_correctness
+    concept_id: llm.sampling_temperature
+    name: Temperature 0 guarantees correct answers
+    description: Believes temperature 0 makes the model's output correct.
+    correct: Temperature 0 approximates greedy decoding, making output (near) deterministic, but a deterministic answer can still be wrong.
+    status: active
+  - id: llm.sampling_temperature.changes_most_likely_token
+    concept_id: llm.sampling_temperature
+    name: Temperature changes the most likely token
+    description: Believes changing temperature changes which token has the highest probability.
+    correct: Dividing all logits by a positive temperature preserves their order; the argmax token stays the same, only the spread of probabilities changes.
+    status: active
+
+  # --- context_window --------------------------------------------------------------------
+  - id: llm.context_window.is_persistent_memory
+    concept_id: llm.context_window
+    name: The context window is persistent memory
+    description: Believes the model remembers earlier conversations because they were in its context window.
+    correct: The context window is per-request input; nothing persists between requests unless the application resends it or stores it externally.
+    status: active
+  - id: llm.context_window.uniform_use_of_context
+    concept_id: llm.context_window
+    name: All context is used equally well
+    description: Believes the model uses every part of a long context equally reliably.
+    correct: Models can use information unevenly across a long context (e.g. weaker recall in the middle), so fitting in the window does not guarantee use.
+    status: active
+
+  # --- in_context_learning -----------------------------------------------------------------
+  - id: llm.in_context_learning.updates_weights
+    concept_id: llm.in_context_learning
+    name: In-context learning updates the weights
+    description: Believes examples in the prompt train the model by changing its parameters.
+    correct: In-context learning conditions the forward pass on the examples; the weights are unchanged and the effect disappears with the context.
+    status: active
+
+  # --- prompt_engineering ---------------------------------------------------------------------
+  - id: llm.prompt_engineering.instructions_are_hard_constraints
+    concept_id: llm.prompt_engineering
+    name: Instructions are hard constraints
+    description: Believes a model is guaranteed to follow every instruction in its prompt, so prompts alone can enforce rules.
+    correct: Instructions shift the output distribution but give no guarantee; hard constraints need validation or enforcement outside the model.
+    status: active
+
+  # --- hallucination ----------------------------------------------------------------------------
+  - id: llm.hallucination.confident_tone_means_correct
+    concept_id: llm.hallucination
+    name: A confident tone means a correct answer
+    description: Believes the model signals uncertainty when it is wrong, so fluent, confident answers are reliable.
+    correct: Fluency and confidence in the text are not reliable signals of factual accuracy; hallucinations are often fluent and confident.
+    status: active
+
+  # --- rag -------------------------------------------------------------------------------------------
+  - id: llm.rag.eliminates_hallucination
+    concept_id: llm.rag
+    name: RAG eliminates hallucination
+    description: Believes adding retrieval guarantees the model will not hallucinate.
+    correct: RAG reduces unsupported claims when relevant passages are retrieved, but retrieval can miss or return wrong passages and the model can still misread or ignore them.
+    status: active
+  - id: llm.rag.trains_model_on_documents
+    concept_id: llm.rag
+    name: RAG trains the model on the documents
+    description: Believes retrieval-augmented generation retrains the model on the knowledge base.
+    correct: RAG retrieves passages at query time and places them in the prompt; the model's weights do not change.
+    status: active
+
+  # --- evaluation_perplexity --------------------------------------------------------------------------
+  - id: llm.evaluation_perplexity.lower_means_more_factual
+    concept_id: llm.evaluation_perplexity
+    name: Lower perplexity means more factual
+    description: Believes a model with lower perplexity produces more factually correct answers.
+    correct: Perplexity measures how well a model predicts held-out text; it does not directly measure truthfulness or task quality.
+    status: active
+  - id: llm.evaluation_perplexity.comparable_across_tokenizers
+    concept_id: llm.evaluation_perplexity
+    name: Perplexity compares across tokenizers
+    description: Believes perplexities of models with different tokenizers can be compared directly.
+    correct: Per-token perplexity depends on the vocabulary and segmentation; comparisons need the same tokenizer or a normalisation such as bits per byte.
+    status: active

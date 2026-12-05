@@ -69,7 +69,7 @@ Acyclicity is validated in the application: the seed script runs a topological s
 
 ```sql
 misconceptions(id text PK, course_id text not null FK courses, concept_id text not null FK concepts,
-         name text not null, description text not null,
+         name text not null, description text not null, correct text not null,   -- D-023
          status text not null default 'active' check (status in ('active','deprecated')), created_at,
          CHECK (id LIKE concept_id || '.%'))
   index (concept_id)

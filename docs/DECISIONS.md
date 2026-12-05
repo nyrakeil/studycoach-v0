@@ -129,6 +129,12 @@ Consequences:
 - RLS gives the backend no protection (consistent with DATABASE_SCHEMA §4): application-level `user_id` filtering stays mandatory.
 - Remaining S-002 items need a human with dashboard or `DATABASE_URL` access: run the three role/RLS queries in DATABASE_SCHEMA §4 plus `select * from pg_available_extensions where name = 'vector'` (read-only), and read the Render plan and RAM. Decide whether the two extra Vercel projects should be removed (they triple preview builds).
 
+**D-023 · 2026-12-05 · Accepted — Misconception file format (A-010).**
+- `backend/data/taxonomy/<course>/misconceptions.yaml`: top-level `course_id`, `version`, `review_status` (`draft` until a human has reviewed every entry); entries have exactly `id`, `concept_id`, `name`, `description` (the mistaken belief), `correct` (the accurate view, used for targeted contrast), `status`.
+- `app/intelligence/taxonomy.check_misconceptions` is pure and returns every problem; B's loader (B-010) can call it before upserting. When `concepts.yaml` exists, concept references are checked against it automatically.
+- Parsed with `yaml.safe_load` only.
+- 0003 needs a `correct text` column on `misconceptions` (additive to DATABASE_SCHEMA §2.2; A owns that table).
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |
