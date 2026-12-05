@@ -209,6 +209,13 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Retrieval or persistence exceptions → 503 `dependency_unavailable` (generic message).
 - The explanation prompt includes the taxonomy's human-reviewed `correct` text as the reference view; the model may only cite retrieved chunk IDs, and anything not validated is removed before the response.
 
+**D-030 · 2026-12-05 · Accepted — Memory and trace persistence details (A-017, A-022).**
+- v1 ORM models live in `app/db/`. Foreign keys to B's `courses`/`concepts` (and to `misconceptions`) are declared **only in the migrations**, so A's models load and are testable before B's models exist.
+- `record_observation` uses `INSERT … ON CONFLICT DO NOTHING RETURNING` for idempotency, and updates `learner_misconception_stats` only when the observation row was actually inserted. A "confirmed" diagnosis is re-validated against the course taxonomy and refused (`InvalidDiagnosisError`) if it doesn't match, as a second line of defence after diagnosis.
+- `learner_misconception_stats` gains `concept_id` (DATABASE_SCHEMA §2.2) so profile reads need no join.
+- Traces buffer steps and write them in `finish()`, so a failed run's trace survives the rollback of its learning writes. Step `data` is sanitised: strings ≤ 120 characters, at most 20 items, two levels of nesting.
+- The v0 `Attempt` model is **not** extended until migration 0003 is applied; production lacks the columns, and v0 queries would break.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

@@ -92,7 +92,7 @@ misconception_observations(            -- APPEND-ONLY: no UPDATE/DELETE in app c
   index (user_id, misconception_id, observed_at)
 
 learner_misconception_stats(           -- derived aggregate; rebuildable from observations
-  user_id uuid, misconception_id text FK misconceptions, course_id text not null,
+  user_id uuid, misconception_id text FK misconceptions, course_id text not null, concept_id text not null,
   count int not null check (count >= 1), first_seen timestamptz not null, last_seen timestamptz not null,
   PRIMARY KEY (user_id, misconception_id))
   index (user_id, course_id)
