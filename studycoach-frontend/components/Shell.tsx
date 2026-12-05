@@ -5,12 +5,7 @@ import { usePathname } from "next/navigation";
 import { LogOut, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 
-const DEMO_KEY = "sc_demo_user_id";
-function clearDemoUserId() {
-  try {
-    localStorage.removeItem(DEMO_KEY);
-  } catch {}
-}
+import { clearLegacyDemoId } from "@/lib/auth";
 
 function NavLink({ href, label }: { href: string; label: string }) {
   const pathname = usePathname();
@@ -53,11 +48,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <NavLink href="/diagnose" label="Diagnose" />
             <NavLink href="/patterns" label="Patterns" />
             <NavLink href="/drill" label="Drill" />
+            <NavLink href="/profile" label="Profile" />
+            <NavLink href="/inspector" label="Inspector" />
           </nav>
 
           <button
             onClick={async () => {
-              clearDemoUserId();
+              clearLegacyDemoId();
               if (supabase) await supabase.auth.signOut();
               window.location.href = "/login";
             }}

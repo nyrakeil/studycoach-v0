@@ -38,6 +38,10 @@ class ModelProfile:
     thinking: Optional[Dict[str, Any]] = None
     # Sent as `output_config.effort`.
     effort: Optional[str] = None
+    # Supports structured outputs (`output_config.format` json_schema). Every
+    # model listed below does (Anthropic docs, 2026-12-05); unknown models don't
+    # get it and rely on prompt instructions + Pydantic validation.
+    structured_outputs: bool = True
 
 
 _PROFILES: Dict[str, ModelProfile] = {
@@ -77,7 +81,12 @@ def get_model_profile(model: str) -> Optional[ModelProfile]:
     return _PROFILES.get(key)
 
 
-def build_request_params(model: str, *, temperature: Optional[float] = None) -> Dict[str, Any]:
+def build_request_params(
+    model: str,
+    *,
+    temperature: Optional[float] = None,
+    json_schema: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Extra keyword arguments for client.messages.create(), beyond
     model / max_tokens / system / messages.
@@ -101,8 +110,13 @@ def build_request_params(model: str, *, temperature: Optional[float] = None) -> 
     extra_body: Dict[str, Any] = {}
     if profile.thinking is not None:
         extra_body["thinking"] = dict(profile.thinking)
+    output_config: Dict[str, Any] = {}
     if profile.effort is not None:
-        extra_body["output_config"] = {"effort": profile.effort}
+        output_config["effort"] = profile.effort
+    if json_schema is not None and profile.structured_outputs:
+        output_config["format"] = {"type": "json_schema", "schema": json_schema}
+    if output_config:
+        extra_body["output_config"] = output_config
     if extra_body:
         params["extra_body"] = extra_body
 

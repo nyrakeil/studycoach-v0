@@ -8,3 +8,7 @@ anthropic==0.34.2
 
 # A-009 migrations (D-006)
 alembic==1.20.1
+
+# A-012 auth: Supabase JWT (ES256 via JWKS)
+PyJWT==2.15.1
+cryptography==51.0.1

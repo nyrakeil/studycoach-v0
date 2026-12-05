@@ -105,9 +105,10 @@ def call_claude_json(
         # Deterministic fallback for dev/demo safety
         return {"error": "ANTHROPIC_API_KEY not set", "fallback": True}
 
-    from anthropic import Anthropic
+    from app.llm.client import get_client
 
-    client = Anthropic(api_key=api_key)
+    # SDK default retries, as before the v1 service existed.
+    client = get_client(max_retries=None)
     model_id = model or resolve_model()
 
     msg = client.messages.create(
