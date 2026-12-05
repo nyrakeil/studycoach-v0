@@ -103,6 +103,27 @@ def record_observation(db: Any, **kwargs: Any) -> Optional[str]:
     return real(db, **kwargs)
 
 
+def learner_misconceptions(db: Any, *, user_id: Any, course_id: str) -> list:
+    """Open misconceptions from A's memory (A-017); [] until it exists (practice/next then ignores them)."""
+    try:
+        from app.intelligence.memory import learner_misconceptions as real  # A-017
+    except ImportError:
+        return []
+    return real(db, user_id=user_id, course_id=course_id)
+
+
+def misconceptions_for_concept(course_id: str, concept_id: str) -> list:
+    """Active misconceptions of a concept from A's reviewed taxonomy (YAML until A-016's table)."""
+    try:
+        from app.intelligence.taxonomy import load_misconceptions
+    except ImportError:
+        return []
+    try:
+        return [m for m in load_misconceptions(course_id) if m.concept_id == concept_id]
+    except (OSError, ValueError):
+        return []
+
+
 def model_id() -> str:
     """Model identifier recorded with graded submissions (grader_model)."""
     try:

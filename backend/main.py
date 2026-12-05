@@ -46,6 +46,14 @@ app.include_router(demo_router)
 app.include_router(orchestrate_router)
 app.include_router(me_router)
 
+# --- learning engine routers (B) ---
+from app.knowledge.api import router as knowledge_router  # noqa: E402
+from app.learning.api import router as learning_router  # noqa: E402
+
+app.include_router(knowledge_router)
+app.include_router(learning_router)
+# --- end learning engine routers (B) ---
+
 
 @app.get("/")
 def root():

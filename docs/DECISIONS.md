@@ -203,6 +203,27 @@ Decision:
 - **Replay.** Verdict, score, feedback, criteria and mastery change are returned from storage. The recommendation is **recomputed**, so it can differ if mastery changed in between. That is acceptable, because the recommendation is advice and not evidence.
 - **FK to misconceptions.** `assessments.target_misconception_id` references A's table, so the taxonomy loader must have synced misconceptions before a targeted item is stored. That is already the case through `scripts/load_taxonomy.py` once A's table exists.
 
+**D-028 · 2026-12-06 · Provisional (B-017/B-025) — B's HTTP layer: practice selection, interim auth/errors/rate limits.**
+- **`GET /practice/next` target, first match wins** (`app/learning/practice.py`):
+  1. resume the open item, with no LLM call;
+  2. a recurring misconception from A's memory on a concept that is not mastered → targeted item;
+  3. two consecutive non-correct answers on a concept → its weakest direct prerequisite;
+  4. a concept in progress without weak prerequisites;
+  5. the frontier: the first not-mastered concept in topological order whose direct prerequisites are all mastered;
+  6. everything mastered → `advance` with no item.
+
+  If retrieval for the target concept is insufficient, the response carries the recommendation with `assessment: null` and a reason asking for course material. No LLM call is made in that case.
+- **GET with side effect.** `practice/next` may create an item, as the contract specifies. It is rate-limited like learn (20 per 10 min) and resumes the open item instead of generating a second one.
+- **Interim auth (until A-012).** `app/learning/http.get_current_user` fails closed (401). When `app.core.auth` exists, it is used automatically. B's routers mount in the `# --- learning engine routers (B) ---` block of `main.py`, as TEAM_WORKSPACE allows.
+- **Interim error shape (needs A's 👍).** B's routes raise `HTTPException(detail={"code", "message"})` with the §1.1 codes and statuses. A's `core/errors.py` handler can lift `detail` into the top-level envelope without route changes.
+- **Interim rate limiter.** An in-process sliding window per user (`http.SlidingWindowLimiter`): submissions 20 per 10 min, practice/next 20 per 10 min, uploads 10 per day. It resets on restart and is only correct with a single instance. Replace it with A's `core/ratelimit.py` when that lands.
+- **Additive response models.**
+  - `ConceptDetail` for `GET /concepts/{id}`: `ConceptOut` plus `course_id`, `prerequisites` / `successors` as `{concept_id, name}`, and `misconceptions` as `{misconception_id, name}`.
+  - `PracticeNext` `{recommendation, assessment}` and `SearchRequest`.
+
+  These live in B's modules, and the OpenAPI schema exposes them for `npm run gen:api` (S-006).
+- **Dependency.** `python-multipart==0.0.20`, needed by FastAPI for the multipart upload.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

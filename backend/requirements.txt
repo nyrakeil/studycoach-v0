@@ -18,3 +18,5 @@ PyYAML==6.0.4
 pgvector==0.5.1
 # B-013 local embeddings (D-026); imported only by app/knowledge/embeddings.py, model loaded lazily
 fastembed==0.9.1
+# B-017 multipart uploads (POST /api/v1/documents)
+python-multipart==0.0.20
