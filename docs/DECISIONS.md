@@ -216,6 +216,17 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
 - Traces buffer steps and write them in `finish()`, so a failed run's trace survives the rollback of its learning writes. Step `data` is sanitised: strings ≤ 120 characters, at most 20 items, two levels of nesting.
 - The v0 `Attempt` model is **not** extended until migration 0003 is applied; production lacks the columns, and v0 queries would break.
 
+> **Numbering note (2026-12-06).** D-024 to D-030 were assigned independently on both feature branches; the renumbering map is in `docs/INTEGRATION_PLAN.md` §2. To avoid further collisions, A's new decisions start at **D-040** and B is asked to start new ones at **D-050** until the branches are merged.
+
+**D-040 · 2026-12-06 · Accepted — v0 legacy routes require a verified token (C1 remediation).**
+- Every v0 route (`/attempts/*`, `/me/patterns`, `/coach/diagnose`, `/orchestrate/diagnose`, `/orchestrate/drill`) depends on `get_current_user`. The user comes from the token only (`app/core/legacy.legacy_user_id`).
+- The `user_id` field is kept as **optional and deprecated** so the deployed frontend keeps working: omitted → token user; not a UUID → 400; another user's ID → 403, and nothing is read or written.
+- The three LLM routes count against the per-user `learn` budget (`rate_limited("learn")`), shared with `/api/v1/learn` once it exists.
+- `/attempts/test` now counts only the caller's rows (it exposed the global count). `/demo/user` is removed: it advertised a fixed user ID for unauthenticated testing.
+- v0 responses keep the `{"detail"}` shape, including 401/403/429.
+- A test (`tests/core/test_legacy_auth.py::test_only_public_routes_skip_auth`) fails if any route outside `/`, `/health` and the docs is added without `get_current_user`. It will also cover B's routers after the merge.
+- **Deploy impact:** the production frontend must send the Bearer token (A-014) before this backend reaches `main`; otherwise every v0 call returns 401. Ship backend and frontend together.
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

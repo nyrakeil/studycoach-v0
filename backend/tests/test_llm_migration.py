@@ -283,8 +283,13 @@ def test_coach_diagnose_unusable_reply_502_no_db_write(mock_api):
     from app.database import get_db
     from app import routes_coach
 
+    import uuid
+    from app.core.auth import CurrentUser, get_current_user
+
     db = mock.MagicMock()
     app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(
+        user_id=uuid.UUID("00000000-0000-0000-0000-000000000001"), role="authenticated")
     try:
         with mock.patch.object(routes_coach, "get_recent_memories", return_value=[]):
             mock_api.respond(text='{"mistake_type": "x', stop_reason="max_tokens")

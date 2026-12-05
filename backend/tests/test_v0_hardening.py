@@ -15,6 +15,8 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import OperationalError
 
 from app import routes_coach, routes_orchestrate
+from app.core.auth import CurrentUser, get_current_user
+from app.core.ratelimit import limiter
 from app.database import get_db
 from app.models import MemoryUnit
 from app.services import drill_service, memory_service, orchestrator_service
@@ -42,8 +44,13 @@ def db():
 
 @pytest.fixture
 def client():
+    # v0 routes require a verified token since C1 (D-040); tests authenticate as USER.
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(user_id=uuid.UUID(USER), role="authenticated")
+    limiter.reset()
     # raise_server_exceptions=False: exercise the real 500 handler instead of re-raising.
-    return TestClient(app, raise_server_exceptions=False)
+    yield TestClient(app, raise_server_exceptions=False)
+    app.dependency_overrides.pop(get_current_user, None)
+    limiter.reset()
 
 
 def _assert_no_leak(r):

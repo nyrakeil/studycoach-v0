@@ -1,10 +1,11 @@
-import uuid
 from typing import List, Optional, Dict, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
+from app.core.auth import CurrentUser, get_current_user
+from app.core.legacy import legacy_user_id
 from app.database import get_db
 from app.models import MemoryUnit
 from app.services.memory_service import exclude_fallback_rows
@@ -14,11 +15,10 @@ router = APIRouter(prefix="/me", tags=["me"])
 
 
 @router.get("/patterns")
-def get_my_patterns(user_id: str, limit: int = Query(default=20, ge=1, le=100), db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
-    try:
-        user_uuid = uuid.UUID(user_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="user_id must be a valid UUID")
+def get_my_patterns(user_id: Optional[str] = None, limit: int = Query(default=20, ge=1, le=100),
+                    user: CurrentUser = Depends(get_current_user),
+                    db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
+    user_uuid = legacy_user_id(user_id, user)
 
     # Fallback rows written before A-002 are hidden, not deleted (A-004).
     rows = (

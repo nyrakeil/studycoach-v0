@@ -1,12 +1,14 @@
 # backend/app/routes_orchestrate.py
 
-import uuid
 from typing import Optional, Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.auth import CurrentUser
+from app.core.legacy import legacy_user_id
+from app.core.ratelimit import rate_limited
 from app.database import get_db
 from app.services.orchestrator_service import orchestrate_diagnose
 from app.services.drill_service import fetch_memory_unit, build_drill_from_pattern
@@ -16,7 +18,7 @@ router = APIRouter(prefix="/orchestrate", tags=["orchestrate"])
 
 
 class OrchestrateDiagnoseIn(BaseModel):
-    user_id: str
+    user_id: Optional[str] = None  # deprecated: identity comes from the token (D-040)
     question_text: str
     user_answer: str
     correct_answer: Optional[str] = None
@@ -74,11 +76,9 @@ class OrchestrateDiagnoseOut(BaseModel):
 
 
 @router.post("/diagnose", response_model=OrchestrateDiagnoseOut)
-def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Depends(get_db)):
-    try:
-        user_uuid = uuid.UUID(payload.user_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="user_id must be a valid UUID")
+def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, user: CurrentUser = Depends(rate_limited("learn")),
+                               db: Session = Depends(get_db)):
+    user_uuid = legacy_user_id(payload.user_id, user)
 
     # LLM failures become an explicit fallback result (llm_fallback=True).
     # DB errors and unexpected errors go to the app-level handlers in main.py,
@@ -125,7 +125,7 @@ def orchestrate_diagnose_route(payload: OrchestrateDiagnoseIn, db: Session = Dep
 
 
 class OrchestrateDrillIn(BaseModel):
-    user_id: str
+    user_id: Optional[str] = None  # deprecated: identity comes from the token (D-040)
     pattern_key: Optional[str] = None
     memory_unit_id: Optional[str] = None
 
@@ -137,11 +137,9 @@ class OrchestrateDrillIn(BaseModel):
 
 
 @router.post("/drill", response_model=Dict[str, Any])
-def orchestrate_drill(payload: OrchestrateDrillIn, db: Session = Depends(get_db)):
-    try:
-        user_uuid = uuid.UUID(payload.user_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="user_id must be a valid UUID")
+def orchestrate_drill(payload: OrchestrateDrillIn, user: CurrentUser = Depends(rate_limited("learn")),
+                      db: Session = Depends(get_db)):
+    user_uuid = legacy_user_id(payload.user_id, user)
 
     mu = fetch_memory_unit(
         db,

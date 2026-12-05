@@ -30,12 +30,18 @@
             "title": "User Answer"
           },
           "user_id": {
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           }
         },
         "required": [
-          "user_id",
           "question_text"
         ],
         "title": "AttemptCreate",
@@ -223,12 +229,18 @@
             "type": "string"
           },
           "user_id": {
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           }
         },
         "required": [
-          "user_id",
           "question_text",
           "user_answer"
         ],
@@ -460,12 +472,18 @@
             "type": "string"
           },
           "user_id": {
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           }
         },
         "required": [
-          "user_id",
           "question_text",
           "user_answer"
         ],
@@ -672,13 +690,17 @@
             "title": "Pattern Key"
           },
           "user_id": {
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           }
         },
-        "required": [
-          "user_id"
-        ],
         "title": "OrchestrateDrillIn",
         "type": "object"
       },
@@ -1237,10 +1259,17 @@
           {
             "in": "query",
             "name": "user_id",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "User Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
             }
           },
           {
@@ -1387,26 +1416,6 @@
         ]
       }
     },
-    "/demo/user": {
-      "get": {
-        "description": "Returns a ready-to-copy demo user_id for Swagger testing.\nSet DEMO_USER_ID in Render env vars (and local .env) to use this.",
-        "operationId": "get_demo_user_demo_user_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Demo User",
-        "tags": [
-          "demo"
-        ]
-      }
-    },
     "/health": {
       "get": {
         "operationId": "health_health_get",
@@ -1430,10 +1439,17 @@
           {
             "in": "query",
             "name": "user_id",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "User Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
             }
           },
           {

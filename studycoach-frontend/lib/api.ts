@@ -57,7 +57,8 @@ export async function fetchJson<T>(path: string, opts: FetchJsonOptions = {}): P
 
   if (!res.ok) {
     const err = await toApiError(res);
-    if (res.status === 401 && path.startsWith("/api/v1")) redirectToLogin();
+    // v0 and v1 routes both require a verified token (C1, D-040): any 401 means "sign in again".
+    if (res.status === 401) redirectToLogin();
     throw err;
   }
   if (res.status === 204) return undefined as T;

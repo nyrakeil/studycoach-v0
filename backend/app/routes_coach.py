@@ -1,11 +1,13 @@
 import logging
-import uuid
 from typing import Optional, Any, Dict
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.auth import CurrentUser
+from app.core.legacy import legacy_user_id
+from app.core.ratelimit import rate_limited
 from app.database import get_db
 from app.models import Attempt
 from app.services.memory_service import get_recent_memories, upsert_memory_unit
@@ -19,7 +21,7 @@ router = APIRouter(prefix="/coach", tags=["coach"])
 
 
 class DiagnoseIn(BaseModel):
-    user_id: str
+    user_id: Optional[str] = None  # deprecated: identity comes from the token (D-040)
     question_text: str
     user_answer: str
     correct_answer: Optional[str] = None
@@ -40,12 +42,10 @@ class DiagnoseOut(BaseModel):
 
 
 @router.post("/diagnose", response_model=DiagnoseOut)
-def diagnose(payload: DiagnoseIn, db: Session = Depends(get_db)):
-    # 0) Validate UUID
-    try:
-        user_uuid = uuid.UUID(payload.user_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="user_id must be a valid UUID")
+def diagnose(payload: DiagnoseIn, user: CurrentUser = Depends(rate_limited("learn")),
+             db: Session = Depends(get_db)):
+    # 0) Identity from the verified token; LLM calls count against the per-user "learn" budget.
+    user_uuid = legacy_user_id(payload.user_id, user)
 
     # 1) Retrieve recent memories (context for Claude)
     memories = get_recent_memories(db, user_uuid, limit=10)

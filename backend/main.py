@@ -10,7 +10,6 @@ from app.core.errors import register_error_handlers
 from app.core.request_id import RequestIDMiddleware
 from app.routes_attempts import router as attempts_router
 from app.routes_coach import router as coach_router
-from app.routes_demo import router as demo_router
 from app.routes_orchestrate import router as orchestrate_router
 from app.routes_me import router as me_router
 
@@ -28,7 +27,6 @@ app.add_middleware(RequestIDMiddleware)
 # --- v0 legacy routers (A) ---
 app.include_router(attempts_router)
 app.include_router(coach_router)
-app.include_router(demo_router)
 app.include_router(orchestrate_router)
 app.include_router(me_router)
 

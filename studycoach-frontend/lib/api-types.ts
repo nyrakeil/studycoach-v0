@@ -158,27 +158,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/demo/user": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Demo User
-         * @description Returns a ready-to-copy demo user_id for Swagger testing.
-         *     Set DEMO_USER_ID in Render env vars (and local .env) to use this.
-         */
-        get: operations["get_demo_user_demo_user_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/health": {
         parameters: {
             query?: never;
@@ -260,7 +239,7 @@ export interface components {
             /** User Answer */
             user_answer?: string | null;
             /** User Id */
-            user_id: string;
+            user_id?: string | null;
         };
         /** AttemptResponse */
         AttemptResponse: {
@@ -324,7 +303,7 @@ export interface components {
             /** User Answer */
             user_answer: string;
             /** User Id */
-            user_id: string;
+            user_id?: string | null;
         };
         /** DiagnoseOut */
         DiagnoseOut: {
@@ -417,7 +396,7 @@ export interface components {
             /** User Answer */
             user_answer: string;
             /** User Id */
-            user_id: string;
+            user_id?: string | null;
         };
         /** OrchestrateDiagnoseOut */
         OrchestrateDiagnoseOut: {
@@ -496,7 +475,7 @@ export interface components {
             /** Pattern Key */
             pattern_key?: string | null;
             /** User Id */
-            user_id: string;
+            user_id?: string | null;
         };
         /** ProfileMisconception */
         ProfileMisconception: {
@@ -792,8 +771,8 @@ export interface operations {
     };
     list_attempts_attempts__get: {
         parameters: {
-            query: {
-                user_id: string;
+            query?: {
+                user_id?: string | null;
                 limit?: number;
             };
             header?: never;
@@ -908,26 +887,6 @@ export interface operations {
             };
         };
     };
-    get_demo_user_demo_user_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
     health_health_get: {
         parameters: {
             query?: never;
@@ -950,8 +909,8 @@ export interface operations {
     };
     get_my_patterns_me_patterns_get: {
         parameters: {
-            query: {
-                user_id: string;
+            query?: {
+                user_id?: string | null;
                 limit?: number;
             };
             header?: never;

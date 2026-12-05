@@ -86,6 +86,8 @@ def envelope(request: Request, status: int, code: str, message: str, *,
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(APIError)
     async def _api_error(request: Request, exc: APIError):
+        if not _is_v1(request):  # v0 routes keep {"detail"} (D-021), e.g. 401/429 from auth and rate limits
+            return JSONResponse(status_code=exc.status, content={"detail": exc.message}, headers=exc.headers or None)
         return envelope(request, exc.status, exc.code, exc.message, details=exc.details, headers=exc.headers)
 
     @app.exception_handler(StarletteHTTPException)
