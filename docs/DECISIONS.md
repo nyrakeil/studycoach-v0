@@ -328,6 +328,7 @@ B implements DATABASE_SCHEMA §2.1, §2.3 and §2.4 **as written**. Proposed ref
 - `mastery_states`: index `(user_id, course_id)` for the profile query.
 - `mastery_events`: add `assessment_id` so `distinct_items` can be rebuilt from events alone (today it lives only in `mastery_states`).
 - Revision order unchanged. The blocker is the 0003 dependency (D-031 #1).
+- **A's answer (S-004, 2026-12-06):** all six refinements are **deferred**. They are additive and optional for the MVP and can be applied as a later revision without breaking anything. Not applied in 0004/0005.
 
 **D-033 · 2026-12-06 · Provisional (B-003; resolves D-007 pending confirmation on Render) — Local FastEmbed `bge-small-en-v1.5`, batch size 1; chunks ≤ ~480 tokens; provisional τ₁/τ₂ = 0.60/0.50.**
 Benchmark: `backend/eval/bench/` (reproducible Docker image, model cached at build time, runtime offline). Results: `backend/eval/results/b003_embeddings_*.json` and the README next to them. These are emulated Render free-tier limits (512 MB without swap, 0.1 CPU) on a developer machine, n=1 per configuration. **They are not yet measured on Render**; Developer B confirms on a throwaway free service.
