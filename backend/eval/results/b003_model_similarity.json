@@ -1,0 +1,89 @@
+{
+  "benchmark": "b003_model_similarity",
+  "n_pairs": 4,
+  "models": {
+    "BAAI/bge-small-en-v1.5": {
+      "pairs": [
+        {
+          "related": 0.6055,
+          "unrelated": 0.3116
+        },
+        {
+          "related": 0.6827,
+          "unrelated": 0.5242
+        },
+        {
+          "related": 0.726,
+          "unrelated": 0.5695
+        },
+        {
+          "related": 0.6749,
+          "unrelated": 0.4509
+        }
+      ],
+      "min_related": 0.6055,
+      "max_unrelated": 0.5695,
+      "separated": true
+    },
+    "Xenova/bge-small-en-v1.5": {
+      "pairs": [
+        {
+          "related": 0.6121,
+          "unrelated": 0.3088
+        },
+        {
+          "related": 0.6867,
+          "unrelated": 0.5313
+        },
+        {
+          "related": 0.709,
+          "unrelated": 0.5681
+        },
+        {
+          "related": 0.6567,
+          "unrelated": 0.4455
+        }
+      ],
+      "min_related": 0.6121,
+      "max_unrelated": 0.5681,
+      "separated": true
+    },
+    "sentence-transformers/all-MiniLM-L6-v2": {
+      "pairs": [
+        {
+          "related": 0.3983,
+          "unrelated": 0.0077
+        },
+        {
+          "related": 0.4228,
+          "unrelated": 0.0827
+        },
+        {
+          "related": 0.572,
+          "unrelated": 0.2055
+        },
+        {
+          "related": 0.5644,
+          "unrelated": 0.0811
+        }
+      ],
+      "min_related": 0.3983,
+      "max_unrelated": 0.2055,
+      "separated": true
+    }
+  },
+  "bge_int8_vs_bge_cosine": [
+    0.996,
+    0.9957,
+    0.9973,
+    0.9972,
+    0.9952,
+    0.9971,
+    0.9963,
+    0.9961,
+    0.9972,
+    0.9972,
+    0.9966,
+    0.9972
+  ]
+}

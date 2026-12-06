@@ -50,6 +50,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <NavLink href="/drill" label="Drill" />
             <NavLink href="/profile" label="Profile" />
             <NavLink href="/inspector" label="Inspector" />
+            {/* --- learning engine nav (B) --- */}
+            <NavLink href="/knowledge" label="Knowledge" />
+            <NavLink href="/study" label="Study" />
+            <NavLink href="/practice" label="Practice" />
+            {/* --- end learning engine nav (B) --- */}
           </nav>
 
           <button

@@ -1,0 +1,91 @@
+{
+  "label": "render_free_512m_0.1cpu",
+  "model": "BAAI/bge-small-en-v1.5",
+  "params": {
+    "cache_dir": "/opt/models",
+    "pages": 50,
+    "words_per_page": 450,
+    "chunk_words": 350,
+    "overlap_words": 75,
+    "batch_size": 8,
+    "threads": 1,
+    "query_runs": 30,
+    "label": "render_free_512m_0.1cpu"
+  },
+  "phases": {
+    "import": {
+      "s": 8.701791675000095,
+      "rss_peak_mb": 81.3125
+    },
+    "load": {
+      "s": 2.799091904999841,
+      "rss_peak_mb": 263.7578125,
+      "rss_now_mb": 263.92578125
+    },
+    "first_query": {
+      "s": 0.20195355999976528,
+      "rss_peak_mb": 265.8828125
+    },
+    "query": {
+      "n": 30,
+      "p50_s": 0.19451461299991024,
+      "p95_s": 0.29248327999994217,
+      "max_s": 0.29682245000003604,
+      "mean_s": 0.16990504003327564,
+      "rss_peak_mb": 265.8828125
+    },
+    "ingest": {
+      "pdf_bytes": 165561,
+      "pages": 50,
+      "words": 22770,
+      "chunks": 83,
+      "vectors": 83,
+      "parse_s": 1.3030393740000363,
+      "chunk_s": 0.0014673649998258043,
+      "embed_s": 314.7954566139997,
+      "total_s": 316.09996335299957,
+      "chunks_per_s": 0.26366327167731046,
+      "rss_peak_mb": 492.546875
+    }
+  },
+  "dim": 384,
+  "cold_start_s": 11.702837139999701,
+  "process_start_to_ready_s": 13.098623606999809,
+  "similarity_calibration": {
+    "pairs": [
+      {
+        "related": 0.6055,
+        "unrelated": 0.3116
+      },
+      {
+        "related": 0.6827,
+        "unrelated": 0.5242
+      },
+      {
+        "related": 0.726,
+        "unrelated": 0.5695
+      },
+      {
+        "related": 0.6749,
+        "unrelated": 0.4509
+      }
+    ],
+    "related_min": 0.6055,
+    "unrelated_max": 0.5695
+  },
+  "rss_peak_mb": 492.546875,
+  "cgroup": {
+    "memory.max": "536870912",
+    "cpu.max": "10000 100000",
+    "memory.peak_mb": 450.08984375
+  },
+  "env": {
+    "python": "3.12.8",
+    "machine": "x86_64",
+    "fastembed": "0.9.1",
+    "onnxruntime": "1.32.0",
+    "pypdf": "7.2.0",
+    "cpu_count": 16
+  },
+  "total_runtime_s": 337.79435860700005
+}

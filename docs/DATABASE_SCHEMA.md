@@ -245,10 +245,10 @@ Tool: **Alembic** in `backend/migrations` ([D-006](DECISIONS.md)). Revision IDs 
 | Rev | Name | Owner | Depends on | Notes |
 |---|---|---|---|---|
 | `0001` | `baseline_v0` | A | — | **Implemented** (`migrations/versions/0001_baseline_v0.py`). Creates `attempts` and `memory_units` from `models.py`, plus `(user_id, …)` indexes, and enables RLS. Column-level equality with production is **not verified** (needs a schema-only dump, S-002). On production: **`alembic stamp 0001`, never `upgrade`** |
-| `0002` | `courses_concepts` | B | 0001 | + seed command (not in migration) |
+| `0002` | `courses_concepts` | B | 0001 | **Implemented** (`migrations/versions/0002_courses_concepts.py`, B-010): §2.1 as written + RLS + `courses.id` format check. Seed: `scripts/load_taxonomy.py --course llm` (idempotent) |
 | `0003` | `misconceptions_memory` | A | 0002 | Additive `ALTER attempts`; new memory tables. **Written** (`migrations/pending/0003_misconceptions_memory.py`); moves to `versions/` at merge. Verified locally on a disposable Postgres with B's 0002/0004/0005: upgrade, downgrade, upgrade and ORM consistency (`tests/test_schema_consistency.py`) |
-| `0004` | `documents_vectors` | B | 0003 | `CREATE EXTENSION IF NOT EXISTS vector` (pgvector 0.8.0 already installed on production, D-024) |
-| `0005` | `assessment_mastery` | B | 0004 | |
+| `0004` | `documents_vectors` | B | 0003 | `CREATE EXTENSION IF NOT EXISTS vector`, in the `extensions` schema when present (S-002 done: pgvector 0.8.0 already installed on production, D-024). Drafted in `migrations/pending/` until 0003 moves to `versions/` (D-031 #1) |
+| `0005` | `assessment_mastery` | B | 0004 | Drafted in `migrations/pending/` until 0003 moves to `versions/` (FK to `misconceptions`; D-031 #1) |
 | `0006` | `agent_traces` | A | 0005 | **Written** (`migrations/pending/0006_agent_traces.py`), verified the same way |
 
 Rules:

@@ -1,0 +1,19 @@
+# Owner: B (S-042, S-043). Copy to assessment_grading.yaml and fill in. ~30 student-style answers.
+# Answers are written by the team (no real student data). A and B label `labels` INDEPENDENTLY
+# before comparing (python -m eval.agreement ...); the adjudicated label goes into `gold`.
+dataset: grading
+course_id: llm
+version: 1
+review_status: draft
+items:
+  - id: gr-001
+    split: test
+    kind: short_answer        # short_answer | mcq (then add options: [4 strings])
+    question: "Why is QK^T divided by sqrt(d_k) in scaled dot-product attention?"
+    expected_answer: "To keep the score variance near one so the softmax does not saturate."
+    rubric: ["mentions keeping the variance / scale of the scores under control",
+             "links it to softmax saturation or vanishing gradients"]
+    target_misconception_id: llm.sdpa.scaling_for_efficiency   # optional
+    answer: "It makes the computation faster."
+    labels: {A: incorrect, B: incorrect}   # independent labels: correct | partially_correct | incorrect
+    gold: null                # adjudicated label when A and B disagree

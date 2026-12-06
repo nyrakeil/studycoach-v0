@@ -1,4 +1,4 @@
-# Owner: B. Transcribed by A from API_CONTRACTS §3.2/§3.4/§4.4 for S-003; B may change it (with A's 👍).
+# Owner: B. Transcribed by A from API_CONTRACTS §3.2/§3.4/§4.4 for S-003; reviewed by B (S-003). Changes need A's 👍.
 """Documents and concept-graph contracts."""
 from __future__ import annotations
 

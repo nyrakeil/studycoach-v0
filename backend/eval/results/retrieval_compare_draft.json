@@ -1,0 +1,499 @@
+{
+  "benchmark": "retrieval_compare",
+  "verification": "draft, not human-verified",
+  "dataset_verification": "Claude-drafted, not human-verified",
+  "dataset": "retrieval.yaml",
+  "dataset_sha256": "e8e717163ac25f414fb8dc1233d6235565f57b4b1d0bab37f6d339581d5b9b97",
+  "n_items": 30,
+  "k": 5,
+  "git_commit": "f641b1f",
+  "created_at": "2026-12-06T10:21:49+00:00",
+  "variants": {
+    "baseline": {
+      "model": "BAAI/bge-small-en-v1.5",
+      "documents": [
+        {
+          "doc_key": "attention",
+          "status": "ready",
+          "chunks": 24,
+          "flagged": 1,
+          "seconds": 132.38,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch2",
+          "status": "ready",
+          "chunks": 69,
+          "flagged": 0,
+          "seconds": 10.39,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch3",
+          "status": "ready",
+          "chunks": 50,
+          "flagged": 0,
+          "seconds": 7.46,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch5",
+          "status": "ready",
+          "chunks": 53,
+          "flagged": 1,
+          "seconds": 8.31,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch7",
+          "status": "ready",
+          "chunks": 63,
+          "flagged": 0,
+          "seconds": 9.59,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch8",
+          "status": "ready",
+          "chunks": 27,
+          "flagged": 0,
+          "seconds": 4.46,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch11",
+          "status": "ready",
+          "chunks": 47,
+          "flagged": 2,
+          "seconds": 6.8,
+          "reused": false
+        }
+      ],
+      "ingest_s_local": 179.4,
+      "chunks": 333,
+      "summary": {
+        "hit@1": 0.9,
+        "hit@3": 0.9667,
+        "hit@5": 0.9667,
+        "mrr": 0.9333,
+        "ci95": {
+          "hit@1": [
+            0.8,
+            1.0
+          ],
+          "hit@3": [
+            0.9,
+            1.0
+          ],
+          "hit@5": [
+            0.9,
+            1.0
+          ],
+          "mrr": [
+            0.85,
+            1.0
+          ]
+        },
+        "latency_p50_s_local": 0.013,
+        "failure_rate": 0.0
+      },
+      "by_split": {
+        "dev": {
+          "n": 11,
+          "hit@5": 0.9091,
+          "mrr": 0.8182
+        },
+        "test": {
+          "n": 19,
+          "hit@5": 1.0,
+          "mrr": 1.0
+        }
+      },
+      "ranks": {
+        "ret-001": 1,
+        "ret-002": 1,
+        "ret-003": 1,
+        "ret-004": 1,
+        "ret-005": 2,
+        "ret-006": 1,
+        "ret-007": 1,
+        "ret-008": 1,
+        "ret-009": null,
+        "ret-010": 1,
+        "ret-011": 1,
+        "ret-012": 1,
+        "ret-013": 1,
+        "ret-014": 2,
+        "ret-015": 1,
+        "ret-016": 1,
+        "ret-017": 1,
+        "ret-018": 1,
+        "ret-019": 1,
+        "ret-020": 1,
+        "ret-021": 1,
+        "ret-022": 1,
+        "ret-023": 1,
+        "ret-024": 1,
+        "ret-025": 1,
+        "ret-026": 1,
+        "ret-027": 1,
+        "ret-028": 1,
+        "ret-029": 1,
+        "ret-030": 1
+      }
+    },
+    "bge_int8": {
+      "model": "Xenova/bge-small-en-v1.5",
+      "documents": [
+        {
+          "doc_key": "attention",
+          "status": "ready",
+          "chunks": 24,
+          "flagged": 1,
+          "seconds": 10.39,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch2",
+          "status": "ready",
+          "chunks": 69,
+          "flagged": 0,
+          "seconds": 5.75,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch3",
+          "status": "ready",
+          "chunks": 50,
+          "flagged": 0,
+          "seconds": 4.12,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch5",
+          "status": "ready",
+          "chunks": 53,
+          "flagged": 1,
+          "seconds": 4.92,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch7",
+          "status": "ready",
+          "chunks": 63,
+          "flagged": 0,
+          "seconds": 5.58,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch8",
+          "status": "ready",
+          "chunks": 27,
+          "flagged": 0,
+          "seconds": 2.64,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch11",
+          "status": "ready",
+          "chunks": 47,
+          "flagged": 2,
+          "seconds": 3.7,
+          "reused": false
+        }
+      ],
+      "ingest_s_local": 37.1,
+      "chunks": 333,
+      "summary": {
+        "hit@1": 0.9667,
+        "hit@3": 0.9667,
+        "hit@5": 0.9667,
+        "mrr": 0.9667,
+        "ci95": {
+          "hit@1": [
+            0.9,
+            1.0
+          ],
+          "hit@3": [
+            0.9,
+            1.0
+          ],
+          "hit@5": [
+            0.9,
+            1.0
+          ],
+          "mrr": [
+            0.9,
+            1.0
+          ]
+        },
+        "latency_p50_s_local": 0.0094,
+        "failure_rate": 0.0
+      },
+      "by_split": {
+        "dev": {
+          "n": 11,
+          "hit@5": 0.9091,
+          "mrr": 0.9091
+        },
+        "test": {
+          "n": 19,
+          "hit@5": 1.0,
+          "mrr": 1.0
+        }
+      },
+      "ranks": {
+        "ret-001": 1,
+        "ret-002": 1,
+        "ret-003": 1,
+        "ret-004": 1,
+        "ret-005": 1,
+        "ret-006": 1,
+        "ret-007": 1,
+        "ret-008": 1,
+        "ret-009": null,
+        "ret-010": 1,
+        "ret-011": 1,
+        "ret-012": 1,
+        "ret-013": 1,
+        "ret-014": 1,
+        "ret-015": 1,
+        "ret-016": 1,
+        "ret-017": 1,
+        "ret-018": 1,
+        "ret-019": 1,
+        "ret-020": 1,
+        "ret-021": 1,
+        "ret-022": 1,
+        "ret-023": 1,
+        "ret-024": 1,
+        "ret-025": 1,
+        "ret-026": 1,
+        "ret-027": 1,
+        "ret-028": 1,
+        "ret-029": 1,
+        "ret-030": 1
+      }
+    },
+    "minilm": {
+      "model": "sentence-transformers/all-MiniLM-L6-v2",
+      "documents": [
+        {
+          "doc_key": "attention",
+          "status": "ready",
+          "chunks": 24,
+          "flagged": 1,
+          "seconds": 11.76,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch2",
+          "status": "ready",
+          "chunks": 69,
+          "flagged": 0,
+          "seconds": 3.35,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch3",
+          "status": "ready",
+          "chunks": 50,
+          "flagged": 0,
+          "seconds": 2.39,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch5",
+          "status": "ready",
+          "chunks": 53,
+          "flagged": 1,
+          "seconds": 2.75,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch7",
+          "status": "ready",
+          "chunks": 63,
+          "flagged": 0,
+          "seconds": 3.39,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch8",
+          "status": "ready",
+          "chunks": 27,
+          "flagged": 0,
+          "seconds": 1.61,
+          "reused": false
+        },
+        {
+          "doc_key": "slp3_ch11",
+          "status": "ready",
+          "chunks": 47,
+          "flagged": 2,
+          "seconds": 2.41,
+          "reused": false
+        }
+      ],
+      "ingest_s_local": 27.7,
+      "chunks": 333,
+      "summary": {
+        "hit@1": 0.6333,
+        "hit@3": 0.7333,
+        "hit@5": 0.8333,
+        "mrr": 0.7028,
+        "ci95": {
+          "hit@1": [
+            0.4667,
+            0.8
+          ],
+          "hit@3": [
+            0.5667,
+            0.9
+          ],
+          "hit@5": [
+            0.7,
+            0.9667
+          ],
+          "mrr": [
+            0.55,
+            0.8556
+          ]
+        },
+        "latency_p50_s_local": 0.0086,
+        "failure_rate": 0.0
+      },
+      "by_split": {
+        "dev": {
+          "n": 11,
+          "hit@5": 0.5455,
+          "mrr": 0.4394
+        },
+        "test": {
+          "n": 19,
+          "hit@5": 1.0,
+          "mrr": 0.8553
+        }
+      },
+      "ranks": {
+        "ret-001": 1,
+        "ret-002": null,
+        "ret-003": 4,
+        "ret-004": 1,
+        "ret-005": null,
+        "ret-006": 1,
+        "ret-007": null,
+        "ret-008": 4,
+        "ret-009": null,
+        "ret-010": 1,
+        "ret-011": 1,
+        "ret-012": 1,
+        "ret-013": 1,
+        "ret-014": null,
+        "ret-015": 2,
+        "ret-016": 1,
+        "ret-017": 1,
+        "ret-018": 1,
+        "ret-019": 4,
+        "ret-020": 1,
+        "ret-021": 1,
+        "ret-022": 1,
+        "ret-023": 1,
+        "ret-024": 1,
+        "ret-025": 1,
+        "ret-026": 3,
+        "ret-027": 1,
+        "ret-028": 1,
+        "ret-029": 2,
+        "ret-030": 1
+      }
+    },
+    "minilm_no_prefix": {
+      "model": "sentence-transformers/all-MiniLM-L6-v2",
+      "query_prefix": false,
+      "summary": {
+        "hit@1": 0.6667,
+        "hit@3": 0.7667,
+        "hit@5": 0.8,
+        "mrr": 0.725,
+        "ci95": {
+          "hit@1": [
+            0.5,
+            0.8333
+          ],
+          "hit@3": [
+            0.6,
+            0.9
+          ],
+          "hit@5": [
+            0.6333,
+            0.9333
+          ],
+          "mrr": [
+            0.575,
+            0.8667
+          ]
+        },
+        "latency_p50_s_local": 0.008,
+        "failure_rate": 0.0
+      },
+      "by_split": {
+        "dev": {
+          "n": 11,
+          "hit@5": 0.4545,
+          "mrr": 0.4545
+        },
+        "test": {
+          "n": 19,
+          "hit@5": 1.0,
+          "mrr": 0.8816
+        }
+      },
+      "ranks": {
+        "ret-001": 1,
+        "ret-002": null,
+        "ret-003": 4,
+        "ret-004": 1,
+        "ret-005": null,
+        "ret-006": 1,
+        "ret-007": null,
+        "ret-008": 1,
+        "ret-009": null,
+        "ret-010": 1,
+        "ret-011": 1,
+        "ret-012": 1,
+        "ret-013": 1,
+        "ret-014": null,
+        "ret-015": 2,
+        "ret-016": 1,
+        "ret-017": 1,
+        "ret-018": 1,
+        "ret-019": 2,
+        "ret-020": 1,
+        "ret-021": 1,
+        "ret-022": 2,
+        "ret-023": 1,
+        "ret-024": 1,
+        "ret-025": 1,
+        "ret-026": null,
+        "ret-027": 1,
+        "ret-028": 1,
+        "ret-029": 1,
+        "ret-030": 1
+      }
+    }
+  },
+  "notes": [
+    "gold pages are Claude-drafted, not human-verified",
+    "ingest_s_local / latency are on the developer machine, not the 0.1 CPU instance",
+    "the app prepends the BGE query prefix for every model; minilm_no_prefix shows MiniLM without it"
+  ],
+  "cosine_full_vs_int8": {
+    "n": 333,
+    "same_text": true,
+    "mean": 0.9975,
+    "min": 0.9939,
+    "p05": 0.9965,
+    "median": 0.9976
+  }
+}

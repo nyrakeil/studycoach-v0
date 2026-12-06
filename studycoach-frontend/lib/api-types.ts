@@ -21,6 +21,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assessments/{assessment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Assessment */
+        get: operations["get_assessment_api_v1_assessments__assessment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assessments/{assessment_id}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_v1_assessments__assessment_id__submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concepts/{concept_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Concept Detail */
+        get: operations["concept_detail_api_v1_concepts__concept_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/concepts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Course Concepts */
+        get: operations["course_concepts_api_v1_courses__course_id__concepts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_api_v1_documents_get"];
+        put?: never;
+        /** Upload Document */
+        post: operations["upload_document_api_v1_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document */
+        get: operations["get_document_api_v1_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Document */
+        delete: operations["delete_document_api_v1_documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -30,6 +134,23 @@ export interface paths {
         };
         /** Me */
         get: operations["me_api_v1_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/practice/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Practice Next */
+        get: operations["practice_next_api_v1_practice_next_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -66,6 +187,23 @@ export interface paths {
         get: operations["get_observations_api_v1_profile_misconceptions__misconception_id__observations_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retrieval/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search */
+        post: operations["search_api_v1_retrieval_search_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -230,6 +368,41 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AssessmentPublic
+         * @description Safe to send to the frontend. Must never gain expected_answer/rubric fields.
+         */
+        AssessmentPublic: {
+            /**
+             * Assessment Id
+             * Format: uuid
+             */
+            assessment_id: string;
+            /** Concept Id */
+            concept_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "short_answer" | "mcq";
+            /** Options */
+            options?: string[] | null;
+            /** Question */
+            question: string;
+            /**
+             * Source Refs
+             * @default []
+             */
+            source_refs: components["schemas"]["SourceRef"][];
+            /**
+             * Status
+             * @default open
+             * @enum {string}
+             */
+            status: "open" | "graded";
+            /** Target Misconception Id */
+            target_misconception_id?: string | null;
+        };
         /** AttemptCreate */
         AttemptCreate: {
             /** Correct Answer */
@@ -282,6 +455,65 @@ export interface components {
             /** Step */
             step: string;
         };
+        /** Body_upload_document_api_v1_documents_post */
+        Body_upload_document_api_v1_documents_post: {
+            /** Course Id */
+            course_id: string;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** ConceptDetail */
+        ConceptDetail: {
+            /** Concept Id */
+            concept_id: string;
+            /** Course Id */
+            course_id: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Misconceptions
+             * @default []
+             */
+            misconceptions: components["schemas"]["MisconceptionBrief"][];
+            /** Name */
+            name: string;
+            /**
+             * Prerequisite Ids
+             * @default []
+             */
+            prerequisite_ids: string[];
+            /**
+             * Prerequisites
+             * @default []
+             */
+            prerequisites: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Successors
+             * @default []
+             */
+            successors: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ConceptOut */
+        ConceptOut: {
+            /** Concept Id */
+            concept_id: string;
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Prerequisite Ids
+             * @default []
+             */
+            prerequisite_ids: string[];
+        };
         /** CurrentUser */
         CurrentUser: {
             /** Email */
@@ -326,10 +558,62 @@ export interface components {
             /** Root Cause */
             root_cause: string;
         };
+        /** DocumentOut */
+        DocumentOut: {
+            /**
+             * Chunk Count
+             * @default 0
+             */
+            chunk_count: number;
+            /** Course Id */
+            course_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Error Code */
+            error_code?: string | null;
+            /** Filename */
+            filename: string;
+            /**
+             * Flagged Chunk Count
+             * @default 0
+             */
+            flagged_chunk_count: number;
+            /** Page Count */
+            page_count?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "processing" | "ready" | "failed";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** MasteryChange */
+        MasteryChange: {
+            /** Concept Id */
+            concept_id: string;
+            /** N Observations */
+            n_observations: number;
+            /** P After */
+            p_after: number;
+            /** P Before */
+            p_before: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "insufficient_evidence" | "learning" | "mastered";
         };
         /** MasteryEstimate */
         MasteryEstimate: {
@@ -346,6 +630,13 @@ export interface components {
              * @enum {string}
              */
             state: "insufficient_evidence" | "learning" | "mastered";
+        };
+        /** MisconceptionBrief */
+        MisconceptionBrief: {
+            /** Misconception Id */
+            misconception_id: string;
+            /** Name */
+            name: string;
         };
         /** ObservationOut */
         ObservationOut: {
@@ -477,6 +768,11 @@ export interface components {
             /** User Id */
             user_id?: string | null;
         };
+        /** PracticeNext */
+        PracticeNext: {
+            assessment?: components["schemas"]["AssessmentPublic"] | null;
+            recommendation: components["schemas"]["Recommendation"];
+        };
         /** ProfileMisconception */
         ProfileMisconception: {
             /** Concept Id */
@@ -529,6 +825,115 @@ export interface components {
             created_at: string;
             /** Diagnosis Status */
             diagnosis_status?: string | null;
+        };
+        /** Recommendation */
+        Recommendation: {
+            /** Reason */
+            reason: string;
+            /** Target Concept Id */
+            target_concept_id?: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "remediate" | "practice_more" | "advance";
+        };
+        /** RetrievalResult */
+        RetrievalResult: {
+            /** Chunks */
+            chunks: components["schemas"]["RetrievedChunk"][];
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "ok" | "no_documents" | "low_similarity" | "too_few_chunks";
+            /** Sufficient */
+            sufficient: boolean;
+            /** Top Score */
+            top_score?: number | null;
+        };
+        /** RetrievedChunk */
+        RetrievedChunk: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Filename */
+            filename: string;
+            /** Page End */
+            page_end: number;
+            /** Page Start */
+            page_start: number;
+            /** Score */
+            score: number;
+            /** Text */
+            text: string;
+        };
+        /** SearchRequest */
+        SearchRequest: {
+            /** Course Id */
+            course_id: string;
+            /**
+             * K
+             * @default 6
+             */
+            k: number;
+            /** Query */
+            query: string;
+        };
+        /** SourceRef */
+        SourceRef: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /** Filename */
+            filename: string;
+            /** Page End */
+            page_end: number;
+            /** Page Start */
+            page_start: number;
+        };
+        /** SubmissionRequest */
+        SubmissionRequest: {
+            /** Answer */
+            answer: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+        };
+        /** SubmissionResult */
+        SubmissionResult: {
+            /**
+             * Criteria Met
+             * @default []
+             */
+            criteria_met: string[];
+            /** Feedback */
+            feedback: string;
+            mastery: components["schemas"]["MasteryChange"];
+            recommendation: components["schemas"]["Recommendation"];
+            /** Score */
+            score: number;
+            /**
+             * Submission Id
+             * Format: uuid
+             */
+            submission_id: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "correct" | "partially_correct" | "incorrect";
         };
         /** TraceDetail */
         TraceDetail: {
@@ -625,6 +1030,267 @@ export interface operations {
             };
         };
     };
+    get_assessment_api_v1_assessments__assessment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessmentPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_api_v1_assessments__assessment_id__submissions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assessment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    concept_detail_api_v1_concepts__concept_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    course_concepts_api_v1_courses__course_id__concepts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_documents_api_v1_documents_get: {
+        parameters: {
+            query?: {
+                course_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_document_api_v1_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_document_api_v1_documents_post"];
+            };
+        };
+        responses: {
+            /** @description Duplicate: the existing document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_api_v1_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_api_v1_documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     me_api_v1_me_get: {
         parameters: {
             query?: never;
@@ -641,6 +1307,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+        };
+    };
+    practice_next_api_v1_practice_next_get: {
+        parameters: {
+            query: {
+                course_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeNext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -694,6 +1391,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ObservationOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_v1_retrieval_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalResult"];
                 };
             };
             /** @description Validation Error */
