@@ -3,8 +3,9 @@
 URL precedence: `sqlalchemy.url` set programmatically (tests) > DATABASE_URL (app settings).
 The URL is never printed.
 
-Production guard: with ENVIRONMENT=production, only `alembic stamp` and offline
-`--sql` rendering are allowed unless ALEMBIC_CONFIRM_PRODUCTION=yes is set.
+Production guard: with ENVIRONMENT=production/prod, or a DATABASE_URL on a hosted provider
+(Supabase, pooler, Render, Neon, RDS), only `alembic stamp` and offline `--sql` rendering are
+allowed unless ALEMBIC_CONFIRM_PRODUCTION=yes is set (app/core/config_check.py).
 Production schema changes need explicit human approval (DATABASE_SCHEMA §6).
 """
 import os
@@ -34,19 +35,17 @@ def _url() -> str:
 
 def _guard_production() -> None:
     from app.config import get_settings
+    from app.core.config_check import migration_guard_problem
 
-    if get_settings().environment.lower() != "production":
-        return
-    if os.environ.get("ALEMBIC_CONFIRM_PRODUCTION") == "yes":
-        return
     cmd = getattr(config.cmd_opts, "cmd", None)
     name = getattr(cmd[0], "__name__", "") if isinstance(cmd, tuple) and cmd else ""
-    if name == "stamp":
-        return
-    raise SystemExit(
-        "Refusing to migrate a production database (ENVIRONMENT=production). "
-        "Back up first and get approval; then set ALEMBIC_CONFIRM_PRODUCTION=yes."
-    )
+    problem = migration_guard_problem(environment=get_settings().environment, url=_url(), command=name,
+                                      confirmed=os.environ.get("ALEMBIC_CONFIRM_PRODUCTION") == "yes")
+    if problem:
+        raise SystemExit(
+            f"Refusing to migrate: {problem}. Production schema changes need a backup and explicit "
+            "approval (DATABASE_SCHEMA §6); then set ALEMBIC_CONFIRM_PRODUCTION=yes."
+        )
 
 
 def run_migrations_offline() -> None:

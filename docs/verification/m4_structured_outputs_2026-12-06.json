@@ -1,0 +1,55 @@
+{
+  "check": "M4 live structured outputs",
+  "date": "2026-12-06",
+  "script": "backend/scripts/live_check_structured.py --live",
+  "inputs": "synthetic (2 invented course-material chunks, 1 invented student answer); no course PDFs or student data",
+  "sdk": "anthropic==0.34.2 (extra_body output_config)",
+  "model_configured": "claude-sonnet-5-5",
+  "output_config_keys_sent": [
+    "effort",
+    "format"
+  ],
+  "results": {
+    "diagnosis": {
+      "ok": true,
+      "status": "confirmed",
+      "misconception_id": "llm.sdpa.scaling_for_efficiency",
+      "confidence": 0.97,
+      "evidence_valid": 1,
+      "rationale_chars": 438
+    },
+    "explanation": {
+      "ok": true,
+      "grounding": "grounded",
+      "citations_valid": 2,
+      "text_chars": 1135
+    }
+  },
+  "wall_s": 9.81,
+  "api_calls": [
+    {
+      "task": "diagnosis",
+      "model": "claude-sonnet-5-5",
+      "attempt": 0,
+      "stop_reason": "end_turn",
+      "input_tokens": 3913,
+      "output_tokens": 245,
+      "latency_ms": 3899
+    },
+    {
+      "task": "explanation",
+      "model": "claude-sonnet-5-5",
+      "attempt": 0,
+      "stop_reason": "end_turn",
+      "input_tokens": 1205,
+      "output_tokens": 561,
+      "latency_ms": 5733
+    }
+  ],
+  "warnings": [],
+  "totals": {
+    "requests_logged": 2,
+    "input_tokens": 5118,
+    "output_tokens": 806
+  }
+}

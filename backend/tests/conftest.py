@@ -67,6 +67,7 @@ class MockAnthropicAPI:
     def __init__(self):
         self.requests = []
         self.next_body = message_body(text="{}")
+        self.queue = []  # optional list of (status, body) served before next_body
         self.raise_exc = None
 
     def respond(self, **kw):
@@ -76,6 +77,9 @@ class MockAnthropicAPI:
         if self.raise_exc is not None:
             raise self.raise_exc
         self.requests.append({"headers": dict(request.headers), "body": json.loads(request.content)})
+        if self.queue:
+            status, body = self.queue.pop(0)
+            return httpx.Response(status, json=body)
         return httpx.Response(200, json=self.next_body)
 
     @property
@@ -89,6 +93,8 @@ def mock_api(monkeypatch):
     real = anthropic.Anthropic
 
     def factory(**kw):
+        kw.pop("max_retries", None)
+        kw.pop("timeout", None)
         return real(**kw, http_client=httpx.Client(transport=httpx.MockTransport(api.handler)), max_retries=0)
 
     monkeypatch.setattr(anthropic, "Anthropic", factory)

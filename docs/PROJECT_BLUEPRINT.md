@@ -116,7 +116,7 @@ The frontend never calls `/coach/diagnose`. It uses `/orchestrate/*`, `/attempts
 | Item | Status |
 |---|---|
 | Backend on Render, `https://studycoach-api.onrender.com` | **[V-live]** `/health` returns 200 |
-| Backend configuration lives in the Render dashboard (no `render.yaml`); `backend/runtime.txt` pins `python-3.12.8` | [V] files; [U] dashboard settings, plan and memory limit |
+| Backend configuration lives in the Render dashboard (no `render.yaml`); `backend/runtime.txt` pins `python-3.12.8` | [V] files. **Plan confirmed (D-024): Free, 512 MB RAM, 0.1 CPU**, no shell or one-off jobs, deploys `main` (running `5206305`) |
 | Frontend on Vercel, `https://studycoach-v0-p294.vercel.app` (no `vercel.json`) | [U] project root and environment variables |
 | Production diagnoses run `claude-sonnet-4-20250514`, retired 2026-06-15; Anthropic returns 404 | [V] from the user's report and the code |
 | Retired model makes every `/orchestrate/diagnose` return the deterministic fallback and **persist it** as an Attempt and a `fallback_mode` memory unit | Inferred from the code; not exercised in production because that would write to the production DB |
@@ -304,8 +304,8 @@ Interfaces are canonical in [API_CONTRACTS §4](API_CONTRACTS.md#4-shared-intern
   - Page-aware chunks of about 500–800 tokens with about 100 tokens of overlap. Chunks never cross a document and keep `page_start` and `page_end`.
   - SHA-256 deduplication per user.
 - Embedding model chosen in B-003 ([D-007](DECISIONS.md)). Candidate: FastEmbed `BAAI/bge-small-en-v1.5`, 384 dimensions.
-  - Benchmark it **on the intended Render instance**: peak RSS, cold start (model download plus init), query embedding latency, PDF ingestion latency.
-  - Provisional threshold: if peak RSS exceeds about **70% of instance RAM**, switch to an external embedding API after checking cost and compatibility.
+  - Benchmark it **in an environment matching the Render instance (512 MB, 0.1 CPU; D-024)**, never on production (protocol D-025): peak RSS, cold start (model download plus init), query embedding latency, PDF ingestion latency.
+  - Threshold: if the **whole backend's** peak RSS exceeds 70% of 512 MB (≈ **358 MB**), or latency at 0.1 CPU is unacceptable, switch to an external embedding API after checking cost and compatibility. No paid infrastructure without approval.
   - Each chunk stores the embedding model ID and dimension. A dimension change needs a vector column and index migration plus re-embedding.
 - Search: cosine distance, filtered `WHERE user_id = :uid AND course_id = :cid`.
 - Sufficiency: `grounded` if top-1 similarity ≥ τ₁ and at least 2 chunks ≥ τ₂. τ₁ and τ₂ are calibrated on the retrieval evaluation set and start at 0.55 / 0.45.
@@ -413,7 +413,7 @@ The concepts and misconceptions below are listed by their last ID segment; the f
 | SDK | `anthropic==0.34.2` now; 1.x upgrade evaluated in A-011 | [D-003](DECISIONS.md) |
 | Structured output | `output_config.format` JSON schema + Pydantic validation | [P], [D-004](DECISIONS.md) |
 | Vector DB | Supabase Postgres + pgvector (`pgvector` Python package for the SQLAlchemy type) | [P]; extension availability [U] |
-| Embeddings | FastEmbed `bge-small-en-v1.5` (candidate) vs external embedding API; decided by the B-003 benchmark on Render with a 70%-of-RAM threshold | Open, [D-007](DECISIONS.md) |
+| Embeddings | FastEmbed `bge-small-en-v1.5` (candidate) vs external embedding API; decided by the B-003 benchmark in a 512 MB / 0.1 CPU environment with a ≈358 MB whole-backend threshold | Open, [D-007](DECISIONS.md), [D-025](DECISIONS.md) |
 | Shared contracts | Pydantic request/response models in `backend/app/contracts`; frontend types generated from FastAPI's OpenAPI schema with `openapi-typescript` | [P], [D-017](DECISIONS.md) |
 | PDF parsing | `pypdf` (BSD). PyMuPDF avoided (AGPL) | [P] |
 | Migrations | Alembic with pre-assigned linear revisions | [P], [D-006](DECISIONS.md) |

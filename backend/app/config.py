@@ -25,6 +25,17 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
     anthropic_model: str = Field(default=DEFAULT_ANTHROPIC_MODEL, alias="ANTHROPIC_MODEL")
 
+    # --- v1 auth (A-012, D-005/D-022): Supabase project URL, e.g. https://<ref>.supabase.co
+    supabase_url: str | None = Field(default=None, alias="SUPABASE_URL")
+    # Expected `aud` claim of Supabase user access tokens.
+    supabase_jwt_audience: str = Field(default="authenticated", alias="SUPABASE_JWT_AUDIENCE")
+
+    # --- CORS (A-013): comma-separated exact origins; optional regex for Vercel previews.
+    cors_allowed_origins: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000", alias="CORS_ALLOWED_ORIGINS"
+    )
+    cors_allowed_origin_regex: str | None = Field(default=None, alias="CORS_ALLOWED_ORIGIN_REGEX")
+
     # These are the ones crashing you right now (Render env vars)
     environment: str = Field(default="development", alias="ENVIRONMENT")
     demo_user_id: str = Field(
@@ -48,6 +59,19 @@ class Settings(BaseSettings):
     max_upload_mb: int = Field(default=20, alias="MAX_UPLOAD_MB")
     max_pdf_pages: int = Field(default=300, alias="MAX_PDF_PAGES")
     max_documents_per_user: int = Field(default=20, alias="MAX_DOCUMENTS_PER_USER")
+
+
+    # --- per-user rate limits (A-019, D-018) ---
+    rate_limit_learn_per_10min: int = Field(default=20, alias="RATE_LIMIT_LEARN_PER_10MIN")
+    rate_limit_submissions_per_10min: int = Field(default=20, alias="RATE_LIMIT_SUBMISSIONS_PER_10MIN")
+    rate_limit_uploads_per_day: int = Field(default=10, alias="RATE_LIMIT_UPLOADS_PER_DAY")
+    # B's GET /api/v1/practice/next may generate an item (LLM); own bucket (B's D-028, D-043)
+    rate_limit_practice_per_10min: int = Field(default=20, alias="RATE_LIMIT_PRACTICE_PER_10MIN")
+
+    def cors_origins(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_allowed_origins.split(",") if o.strip()]
+
+    # --- B settings ---
 
 
 @lru_cache

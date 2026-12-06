@@ -6,6 +6,7 @@ import { Shell } from "@/components/Shell";
 import { Button, Card, Pill, Select, TextArea } from "@/components/UI";
 import { supabase } from "@/lib/supabaseClient";
 import { fetchJson } from "@/lib/api";
+import type { components } from "@/lib/api-types";
 import {
   Clock,
   Flame,
@@ -17,40 +18,9 @@ import {
 } from "lucide-react";
 import { DrillRenderer } from "@/components/DrillRenderer";
 
-type AuditStep = {
-  step: string;
-  ms: number;
-  path?: string | null;
-  pattern_key?: string | null;
-  frequency?: number | null;
-};
-
-type DiagnoseOut = {
-  path: string;
-  mistake_type: string;
-  root_cause: string;
-  corrected_reasoning: string;
-  one_example: string;
-  minimal_fix: string;
-  checklist: string[];
-  pattern_key: string;
-  pattern_frequency: number;
-  pattern_callout?: string | null;
-  attempt_id: string;
-  memory_unit_id: string;
-  drill?: any;
-  audit: AuditStep[];
-  lite_mode: boolean;
-  exam_context: string;
-  exam_trap?: string | null;
-};
-
-type AttemptRow = {
-  id: string;
-  question_text: string;
-  mistake_type?: string | null;
-  created_at: string;
-};
+// Generated from the backend OpenAPI schema (S-006); never hand-written (review L1).
+type DiagnoseOut = components["schemas"]["OrchestrateDiagnoseOut"];
+type AttemptRow = components["schemas"]["AttemptResponse"];
 
 const EXAM_OPTIONS = [
   { value: "none", label: "No exam context" },
@@ -60,31 +30,6 @@ const EXAM_OPTIONS = [
   { value: "keam", label: "KEAM (light)" },
   { value: "general", label: "India exams (general)" },
 ];
-
-const DEMO_KEY = "sc_demo_user_id";
-
-function isUuid(v: string | null): v is string {
-  if (!v) return false;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    v.trim()
-  );
-}
-
-function getDemoUserId(): string | null {
-  try {
-    const raw = localStorage.getItem(DEMO_KEY);
-
-    // If old bad demo id exists (like demo_xxx), wipe it.
-    if (raw && !isUuid(raw)) {
-      localStorage.removeItem(DEMO_KEY);
-      return null;
-    }
-
-    return isUuid(raw) ? raw.trim() : null;
-  } catch {
-    return null;
-  }
-}
 
 function fmt(iso: string) {
   const d = new Date(iso);
@@ -216,12 +161,6 @@ export default function DiagnosePage() {
         }
       }
 
-      // 2) Demo session fallback
-      const demo = getDemoUserId();
-      if (demo) {
-        setUserId(demo);
-        return;
-      }
 
       // 3) Otherwise -> login
       window.location.href = "/login";
@@ -286,7 +225,8 @@ export default function DiagnosePage() {
     }
   }
 
-  const hasPattern = Boolean(data && data.pattern_frequency >= 3);
+  const isFallback = Boolean(data?.llm_fallback);
+  const hasPattern = Boolean(data && !isFallback && data.pattern_frequency >= 3);
   const hasDrill = Boolean(data?.drill);
   const hasAudit = Boolean(data?.audit?.length);
 
@@ -421,6 +361,21 @@ export default function DiagnosePage() {
           {/* RESULTS */}
           {data && (
             <div className="space-y-6" id="results-top">
+              {/* A-007: the AI diagnosis was unavailable; this is generic guidance, not a diagnosis */}
+              {isFallback && (
+                <div
+                  role="alert"
+                  className="rounded-3xl border border-amber-500/40 bg-amber-950/30 px-6 py-4 text-sm text-amber-100"
+                >
+                  <div className="font-semibold">AI diagnosis unavailable</div>
+                  <div className="mt-1 text-amber-200/80">
+                    The language model could not produce a diagnosis
+                    {data?.fallback_reason ? ` (${data.fallback_reason})` : ""}. The text below is generic
+                    guidance, not an analysis of your answer, and nothing was saved to your learning history.
+                    Please try again in a moment.
+                  </div>
+                </div>
+              )}
               {/* Pattern banner (only if repeated) */}
               {hasPattern && (
                 <div className="relative overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-950/70 px-6 py-5 shadow-[0_0_0_1px_rgba(255,255,255,0.04),0_30px_100px_rgba(0,0,0,0.6)]">
