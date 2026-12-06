@@ -114,7 +114,9 @@ def test_observations_unknown_misconception_404(mid):
 
 # ---- providers seam ---------------------------------------------------------
 
-def test_course_mastery_none_without_b_modules():
+def test_course_mastery_none_without_b_modules(monkeypatch):
+    # B's modules exist since the merge: simulate their absence (patched by B in PR #3, approved by the human)
+    monkeypatch.setattr(providers, "_optional_module", lambda name: None)
     assert providers.course_mastery(mock.MagicMock(), user_id=USER, course_id="llm") is None
 
 
