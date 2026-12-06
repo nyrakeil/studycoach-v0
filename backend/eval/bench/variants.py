@@ -19,7 +19,7 @@ import os
 from typing import Any
 
 BGE = "BAAI/bge-small-en-v1.5"
-BGE_INT8 = "Xenova/bge-small-en-v1.5"
+BGE_INT8 = "Xenova/bge-small-en-v1.5-int8"  # the app's registered ID (D-049); weights from Xenova/bge-small-en-v1.5
 MINILM = "sentence-transformers/all-MiniLM-L6-v2"
 
 VARIANTS: dict[str, dict[str, Any]] = {
@@ -33,16 +33,10 @@ VARIANTS: dict[str, dict[str, Any]] = {
 
 
 def register_custom_models() -> None:
-    """Register the int8 BGE export with fastembed (idempotent). Imports fastembed (heavy)."""
-    from fastembed import TextEmbedding
-    from fastembed.common.model_description import ModelSource, PoolingType
+    """Register the int8 BGE export with fastembed (idempotent), via the app's own registry."""
+    from app.knowledge.embeddings import register_custom_model
 
-    if any(m["model"].lower() == BGE_INT8.lower() for m in TextEmbedding.list_supported_models()):
-        return
-    TextEmbedding.add_custom_model(model=BGE_INT8, pooling=PoolingType.CLS, normalization=True,
-                                   sources=ModelSource(hf=BGE_INT8), dim=384,
-                                   model_file="onnx/model_quantized.onnx",
-                                   description="bge-small-en-v1.5 dynamic int8 (Xenova export)")
+    register_custom_model(BGE_INT8)
 
 
 def configure(name: str) -> dict[str, Any]:

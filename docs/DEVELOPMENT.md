@@ -41,7 +41,7 @@ uvicorn main:app --reload --port 8000     # http://127.0.0.1:8000/docs
 | `CORS_ALLOWED_ORIGIN_REGEX` | no | implemented | Full-match regex for preview origins, e.g. one Vercel project's preview URLs |
 | `LEGACY_V0_ROUTES_ENABLED` | no | planned (A-034) | `true` until cutover |
 | `RATE_LIMIT_LEARN_PER_10MIN`, `RATE_LIMIT_SUBMISSIONS_PER_10MIN`, `RATE_LIMIT_UPLOADS_PER_DAY` | no | **implemented (A-019)** | Defaults 20 / 20 / 10 per user |
-| `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` | v1 RAG | planned (B-013) | e.g. `fastembed` / `BAAI/bge-small-en-v1.5` (D-007) |
+| `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` | v1 RAG | planned (B-013) | e.g. `fastembed` / `Xenova/bge-small-en-v1.5-int8` (default, D-049); download at build with `python -m app.knowledge.fetch_model` |
 
 ## 3. Frontend
 
