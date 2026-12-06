@@ -1,0 +1,12 @@
+# BuildKit per-Dockerfile ignore for app.Dockerfile (context: backend/). Never ship secrets or local state.
+.env
+.env.*
+!.env.example
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+eval/private
+eval/results
+tests
+*.pdf

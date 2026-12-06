@@ -12,3 +12,15 @@ alembic==1.20.1
 # A-012 auth: Supabase JWT (ES256 via JWKS)
 PyJWT==2.15.1
 cryptography==51.0.1
+
+# --- learning engine (B) ---
+# B-012 PDF parsing (BSD; PyMuPDF avoided: AGPL)
+pypdf==7.2.0
+# taxonomy YAML (B-002/B-010; also used by app/intelligence/taxonomy.py, previously only transitive)
+PyYAML==6.0.4
+# B-011/B-014 pgvector SQLAlchemy type
+pgvector==0.5.1
+# B-013 local embeddings (D-033); imported only by app/knowledge/embeddings.py, model loaded lazily
+fastembed==0.9.1
+# B-017 multipart uploads (POST /api/v1/documents)
+python-multipart==0.0.20

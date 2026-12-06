@@ -43,6 +43,25 @@ class Settings(BaseSettings):
         alias="DEMO_USER_ID",
     )
 
+    # --- B settings --- (learning engine; B appends here, TEAM_WORKSPACE §2)
+    # Embeddings (D-007, B-013). "fastembed" = local ONNX model; "hash" = deterministic
+    # test/dev embedder with no model download (refused when ENVIRONMENT=production).
+    embedding_provider: str = Field(default="fastembed", alias="EMBEDDING_PROVIDER")
+    embedding_model: str = Field(default="BAAI/bge-small-en-v1.5", alias="EMBEDDING_MODEL")
+    embedding_cache_dir: str | None = Field(default=None, alias="EMBEDDING_CACHE_DIR")
+    embedding_batch_size: int = Field(default=1, alias="EMBEDDING_BATCH_SIZE")  # 1 = lowest peak RAM (B-003)
+    embedding_threads: int = Field(default=1, alias="EMBEDDING_THREADS")
+    # Retrieval sufficiency (BLUEPRINT §8.5). PROVISIONAL: raised from 0.55/0.45 after the B-003
+    # similarity check (D-031 #4); calibrate on the retrieval dev split before reporting results.
+    retrieval_tau1: float = Field(default=0.60, alias="RETRIEVAL_TAU1")
+    retrieval_tau2: float = Field(default=0.50, alias="RETRIEVAL_TAU2")
+    # Upload limits (BLUEPRINT §8.5, §10)
+    max_upload_mb: int = Field(default=20, alias="MAX_UPLOAD_MB")
+    max_pdf_pages: int = Field(default=100, alias="MAX_PDF_PAGES")  # free tier: ~4.9 s/page at 0.1 CPU (D-038)
+    max_documents_per_user: int = Field(default=20, alias="MAX_DOCUMENTS_PER_USER")
+    # Ingestions allowed to WAIT behind the running one (process-wide); more -> 429 (D-038 amendment)
+    max_queued_ingestions: int = Field(default=2, alias="MAX_QUEUED_INGESTIONS")
+
 
     # --- per-user rate limits (A-019, D-018) ---
     rate_limit_learn_per_10min: int = Field(default=20, alias="RATE_LIMIT_LEARN_PER_10MIN")

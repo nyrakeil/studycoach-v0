@@ -77,6 +77,8 @@ Errors (A-003): any `SQLAlchemyError` → **503** `{"detail": "Database unavaila
 
 - New → `202 DocumentOut`.
 - Duplicate (same SHA-256 for this user) → `200 DocumentOut` of the existing document.
+- Ingestion queue full (1 running + `MAX_QUEUED_INGESTIONS`, default 2, waiting; process-wide) → `429 rate_limited` with `Retry-After: 120`; no document is created. Retry later (D-038 amendment).
+- Upload could not be stored for the background task → `503 dependency_unavailable`; the document is created as `failed` / `storage_failed`.
 
 `GET /api/v1/documents?course_id=` → `DocumentOut[]`
 
@@ -329,8 +331,15 @@ def generate(db, *, user_id: UUID, course_id: str, concept_id: str,
     """Stores the private item (expected_answer, rubric, source_chunk_ids). Raises LLMError."""
 
 def submit(db, *, user_id: UUID, assessment_id: UUID, answer: str, idempotency_key: UUID) -> SubmissionResult:
-    """Owns its transaction: grade → submission + apply_evidence + record_observation → commit."""
+    """Owns its transaction: grade → submission + apply_evidence + record_observation → commit.
+    Raises AssessmentNotFound (unknown or not owned → 404), IdempotencyConflict (key reused with a
+    different answer, or the item is already graded → 409), LLMError (grading failed; nothing stored)."""
+
+class AssessmentNotFound(LookupError): ...   # app/contracts/assessment.py (S-003, B; additive)
+class IdempotencyConflict(ValueError): ...
 ```
+
+B's stubs (S-003): `app/stubs/knowledge.py` (§4.3, §4.4) and `app/stubs/learning.py` (§4.7, §4.8). Same signatures (test-checked) and semantics: default retrieval is sufficient with three fixed chunks (`set_next_retrieval`/`insufficient()` drive the ungrounded branch); `validate_citations` has the real rules; the graph is a subset of `concepts.yaml`; BKT uses the real equations; `submit` is idempotent and raises the errors above; `fail_next_generate`/`fail_next_submit` raise `LLMError` without writing.
 
 ### 4.9 Policy and traces — A (`app/intelligence/policy.py`, `traces.py`)
 

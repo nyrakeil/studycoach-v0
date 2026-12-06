@@ -1,0 +1,83 @@
+{
+  "benchmark": "b003_whole_app",
+  "variant": "baseline",
+  "label": "local_512m_0.1cpu",
+  "budget_mb": 358,
+  "base_url_kind": "local",
+  "created_at": "2026-12-05T19:43:07+00:00",
+  "driver_host": "Windows-10-10.0.26300-SP0",
+  "phases": {
+    "idle": {
+      "rss_mb": 81.2,
+      "peak_mb": 81.2,
+      "cgroup": {
+        "version": 2,
+        "current_mb": 62.7,
+        "peak_mb": 62.8,
+        "limit_mb": 512.0
+      }
+    },
+    "first_search": {
+      "latency_s": 9.479,
+      "rss_after_mb": 318.0,
+      "peak_mb": 318.0,
+      "cgroup": {
+        "version": 2,
+        "current_mb": 264.6,
+        "peak_mb": 264.6,
+        "limit_mb": 512.0
+      }
+    },
+    "warm_search": {
+      "p50_s": 0.201,
+      "max_s": 0.394,
+      "rss_after_mb": 318.2,
+      "peak_mb": 318.2,
+      "cgroup": {
+        "version": 2,
+        "current_mb": 265.5,
+        "peak_mb": 265.6,
+        "limit_mb": 512.0
+      }
+    },
+    "ingest": {
+      "status": "ready",
+      "seconds": 315.8,
+      "chunks": 91,
+      "error_code": null,
+      "rss_after_mb": 345.2,
+      "peak_mb": 345.2,
+      "rss_samples_max_mb": 345.2,
+      "cgroup": {
+        "version": 2,
+        "current_mb": 291.8,
+        "peak_mb": 291.8,
+        "limit_mb": 512.0
+      },
+      "pdf_bytes": 165561
+    },
+    "search_after": {
+      "p50_s": 0.25,
+      "max_s": 0.304,
+      "rss_after_mb": 345.2,
+      "peak_mb": 345.2,
+      "cgroup": {
+        "version": 2,
+        "current_mb": 291.6,
+        "peak_mb": 292.1,
+        "limit_mb": 512.0
+      }
+    }
+  },
+  "notes": [],
+  "ready_after_s": 14.2,
+  "server": {
+    "variant": "baseline",
+    "model": "BAAI/bge-small-en-v1.5",
+    "session_options": {},
+    "cpu_count": 16
+  },
+  "peak_rss_mb": 345.2,
+  "cgroup_peak_since_start_mb": 292.1,
+  "within_budget": true
+}

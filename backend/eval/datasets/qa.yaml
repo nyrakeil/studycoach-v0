@@ -1,0 +1,290 @@
+# Owner: B (S-042). DRAFT: questions, reference answers and gold pages drafted by Claude Code from the
+# PDF text; NOT human-verified (descoped for time). Results from it are labelled "draft, not human-verified".
+# Reference answers paraphrase the course material; they are not quotes. Out-of-scope items are not covered
+# by any listed PDF (checked by text search); the system should abstain on them.
+# Metrics (BLUEPRINT §11): answer correctness (LLM judge vs reference_answer, human spot check),
+# citation validity, correct-abstention rate on out-of-scope items. `gold` is informational (citation check).
+dataset: qa
+course_id: llm
+version: 1
+review_status: draft          # Claude-drafted, not human-verified
+verification: "Claude-drafted, not human-verified"   # human gold-page check and blind labelling descoped for time (TASK_BOARD B-004, S-043)
+documents:                    # doc_key -> README manifest row (filename + sha256); PDFs stay in eval/private/pdfs
+  - {doc_key: attention, filename: attention.pdf, sha256: "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697"}
+  - {doc_key: slp3_ch2, filename: slp3_ch2.pdf, sha256: "f50f7fb905c01813c6b3bf688418dc60a2be8d904de604f298e43b9e27cbe931"}
+  - {doc_key: slp3_ch3, filename: slp3_ch3.pdf, sha256: "4c49ef5fd5ee99cd4e01d8c755662756daf701bbe3db4da5abf693a64485e60f"}
+  - {doc_key: slp3_ch5, filename: slp3_ch5.pdf, sha256: "6798e04e407798ab1256fd34bfaca2da5227b3b723ec3f32d7820f425f573068"}
+  - {doc_key: slp3_ch7, filename: slp3_ch7.pdf, sha256: "da163c809e49c3dc1ac5acd6447cb76ef9ff1a75b52617656ce509812a8e6b6b"}
+  - {doc_key: slp3_ch8, filename: slp3_ch8.pdf, sha256: "802ca6462e52530a766ef0c83c1d1d950d8c13c7e508a5d200436a574648e112"}
+  - {doc_key: slp3_ch11, filename: slp3_ch11.pdf, sha256: "c7d23a1ebda397cfe1135195b686d6c81a2cdae9c9c9e623487c715befbd7054"}
+items:
+  - id: qa-001
+    split: test
+    question: "Why does attention divide the query-key scores by the square root of the key dimension?"
+    in_scope: true
+    reference_answer: "For large d_k the dot products grow large in magnitude and push the softmax into regions with extremely small gradients; scaling by 1/sqrt(d_k) counteracts this."
+    gold:
+      - {doc_key: attention, pages: [4]}
+    concept_id: llm.sdpa
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-002
+    split: dev
+    question: "What is the benefit of using several attention heads instead of one?"
+    in_scope: true
+    reference_answer: "Each head uses its own learned projections, so the model can jointly attend to information from different representation subspaces at different positions; a single head would average them."
+    gold:
+      - {doc_key: attention, pages: [5]}
+    concept_id: llm.multi_head_attention
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-003
+    split: test
+    question: "Why does a transformer need positional encodings at all?"
+    in_scope: true
+    reference_answer: "Self-attention has no recurrence or convolution and treats its inputs as a set, so information about token order must be added to the input embeddings (for example sinusoidal or learned position embeddings)."
+    gold:
+      - {doc_key: attention, pages: [6]}
+      - {doc_key: slp3_ch7, pages: [15, 17]}
+    concept_id: llm.positional_encoding
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-004
+    split: dev
+    question: "What happens to the next-token distribution when the sampling temperature is lowered toward zero?"
+    in_scope: true
+    reference_answer: "Logits are divided by the temperature before the softmax; a low temperature makes the distribution sharper, so the most likely token's probability approaches 1 and sampling approaches greedy decoding."
+    gold:
+      - {doc_key: slp3_ch7, pages: [23, 24]}
+    concept_id: llm.sampling_temperature
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-005
+    split: test
+    question: "What happens to the next-token distribution when the temperature is set very high?"
+    in_scope: true
+    reference_answer: "Dividing the logits by a large temperature flattens the distribution toward uniform, so less likely tokens are sampled more often and the output becomes more random."
+    gold:
+      - {doc_key: slp3_ch7, pages: [23, 24]}
+    concept_id: llm.sampling_temperature
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-006
+    split: test
+    question: "How does top-k sampling generate the next token?"
+    in_scope: true
+    reference_answer: "Keep only the k most probable tokens, renormalize their probabilities so they sum to 1, and sample from that truncated distribution; k = 1 is greedy decoding."
+    gold:
+      - {doc_key: slp3_ch7, pages: [24]}
+    concept_id: llm.decoding_strategies
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-007
+    split: dev
+    question: "Why is greedy decoding a poor choice for open-ended text generation?"
+    in_scope: true
+    reference_answer: "Always taking the single most probable token makes the output generic and repetitive and deterministic for a given context; sampling methods trade off quality and diversity instead."
+    gold:
+      - {doc_key: slp3_ch7, pages: [21, 22]}
+    concept_id: llm.decoding_strategies
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-008
+    split: test
+    question: "What does a lower perplexity on a test set mean?"
+    in_scope: true
+    reference_answer: "Perplexity is the inverse probability of the test set normalized by the number of tokens; lower perplexity means the model assigns higher probability to the held-out text, i.e. predicts it better."
+    gold:
+      - {doc_key: slp3_ch3, pages: [9]}
+      - {doc_key: slp3_ch7, pages: [27]}
+    concept_id: llm.evaluation_perplexity
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-009
+    split: test
+    question: "Why must the test set be kept separate from the training set when evaluating a language model?"
+    in_scope: true
+    reference_answer: "Evaluating on training data gives an optimistically biased estimate; a held-out test set that does not overlap the training data measures how well the model generalizes. A separate dev set is used for tuning."
+    gold:
+      - {doc_key: slp3_ch3, pages: [7, 8]}
+    concept_id: llm.evaluation_perplexity
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-010
+    split: dev
+    question: "Why does an n-gram model need smoothing?"
+    in_scope: true
+    reference_answer: "Maximum-likelihood estimates give zero probability to n-grams unseen in training, so any test sentence containing one gets probability 0 and perplexity cannot be computed; smoothing moves some probability mass to unseen events."
+    gold:
+      - {doc_key: slp3_ch3, pages: [14]}
+    concept_id: llm.language_modeling
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-011
+    split: test
+    question: "What does a language model compute, in terms of probabilities?"
+    in_scope: true
+    reference_answer: "It assigns a probability to the next word given the previous words, P(w|h), and by the chain rule a probability to a whole sequence; n-gram models approximate the history with the last n-1 words."
+    gold:
+      - {doc_key: slp3_ch3, pages: [2, 3]}
+    concept_id: llm.language_modeling
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-012
+    split: test
+    question: "How does byte-pair encoding decide which tokens to merge?"
+    in_scope: true
+    reference_answer: "Starting from characters, BPE repeatedly counts adjacent token pairs in the training corpus and merges the most frequent pair into a new token, for k merges; the encoder applies the learned merges in order."
+    gold:
+      - {doc_key: slp3_ch2, pages: [11, 12, 13]}
+    concept_id: llm.tokenization
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-013
+    split: dev
+    question: "Why do modern language models use subword tokens instead of whole words?"
+    in_scope: true
+    reference_answer: "Subword tokenization such as BPE handles unknown and rare words by splitting them into known pieces, so the vocabulary stays fixed in size while any string can be represented."
+    gold:
+      - {doc_key: slp3_ch2, pages: [10, 11]}
+    concept_id: llm.tokenization
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-014
+    split: test
+    question: "What intuition lies behind representing word meaning as vectors?"
+    in_scope: true
+    reference_answer: "The distributional hypothesis: words that occur in similar contexts tend to have similar meanings, so a word can be represented by a vector built from its contexts, and similar words get nearby vectors."
+    gold:
+      - {doc_key: slp3_ch5, pages: [5]}
+    concept_id: llm.embeddings
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-015
+    split: test
+    question: "Why is cosine preferred over the raw dot product for comparing word vectors?"
+    in_scope: true
+    reference_answer: "The raw dot product grows with vector length, which favours frequent words; cosine normalizes the dot product by the two vector lengths, measuring only the angle."
+    gold:
+      - {doc_key: slp3_ch5, pages: [8, 9]}
+    concept_id: llm.embeddings
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-016
+    split: dev
+    question: "What objective is a transformer language model pretrained with?"
+    in_scope: true
+    reference_answer: "Self-supervised next-token prediction: at each position the model predicts the next token, and the cross-entropy loss (negative log probability of the true next token) is averaged over the sequence; no human labels are needed."
+    gold:
+      - {doc_key: slp3_ch7, pages: [25, 26]}
+    concept_id: llm.pretraining
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-017
+    split: test
+    question: "What is instruction tuning?"
+    in_scope: true
+    reference_answer: "A post-training step (supervised fine-tuning, SFT) in which a pretrained model is further trained with the language-modeling objective on a dataset of instructions paired with good responses, so it learns to follow instructions in general."
+    gold:
+      - {doc_key: slp3_ch8, pages: [2, 3]}
+    concept_id: llm.instruction_tuning
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-018
+    split: test
+    question: "How is a reward model trained from human preference data?"
+    in_scope: true
+    reference_answer: "Given pairs of outputs for the same prompt where one is preferred, a scoring function r(x,o) is trained so that the preferred output scores higher, using the Bradley-Terry model: P(o_w preferred) = sigmoid(r(x,o_w) - r(x,o_l))."
+    gold:
+      - {doc_key: slp3_ch8, pages: [10, 11]}
+    concept_id: llm.rlhf
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-019
+    split: dev
+    question: "Why does RL-based preference alignment add a penalty for drifting from the starting model?"
+    in_scope: true
+    reference_answer: "Optimizing only the learned reward lets the policy exploit the reward model and diverge from the pretrained/instruction-tuned model; a KL-style penalty keeps it close to the reference model."
+    gold:
+      - {doc_key: slp3_ch8, pages: [13]}
+    concept_id: llm.rlhf
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-020
+    split: test
+    question: "What problem does retrieval-augmented generation address?"
+    in_scope: true
+    reference_answer: "LLMs can hallucinate and lack knowledge that is recent or private; RAG retrieves relevant passages for the question and conditions the LLM's answer on them, which grounds the answer and allows citing sources."
+    gold:
+      - {doc_key: slp3_ch11, pages: [2, 16, 17]}
+    concept_id: llm.rag
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-021
+    split: dev
+    question: "What is the difference between sparse and dense retrieval?"
+    in_scope: true
+    reference_answer: "Sparse retrieval represents queries and documents as word-count vectors weighted by tf-idf or BM25 and matches exact terms; dense retrieval encodes them into embeddings with a neural encoder and scores by dot product/cosine, so it can match meaning without shared words."
+    gold:
+      - {doc_key: slp3_ch11, pages: [3, 13, 14]}
+    concept_id: llm.rag
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-022
+    split: test
+    question: "How is question answering accuracy usually measured?"
+    in_scope: true
+    reference_answer: "Exact match (the share of predicted answers identical to the gold answer) for short or multiple-choice answers, and token-level F1 overlap for free-text answers."
+    gold:
+      - {doc_key: slp3_ch11, pages: [20, 21]}
+    concept_id: llm.rag
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-023
+    split: dev
+    question: "What is the capital of Australia?"
+    in_scope: false
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-024
+    split: dev
+    question: "How do diffusion models generate images from noise?"
+    in_scope: false
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-025
+    split: dev
+    question: "How does Kubernetes decide which node a pod runs on?"
+    in_scope: false
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-026
+    split: test
+    question: "Who won the 2022 FIFA World Cup?"
+    in_scope: false
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-027
+    split: test
+    question: "What is the average time complexity of quicksort?"
+    in_scope: false
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-028
+    split: test
+    question: "What does the GDPR right to erasure require from a company?"
+    in_scope: false
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-029
+    split: test
+    question: "How does gradient boosting build an ensemble of decision trees?"
+    in_scope: false
+    annotator: draft-ai
+    reviewed: false
+  - id: qa-030
+    split: test
+    question: "What is the role of chlorophyll in photosynthesis?"
+    in_scope: false
+    annotator: draft-ai
+    reviewed: false

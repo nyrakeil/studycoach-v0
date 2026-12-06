@@ -1,0 +1,21 @@
+# Owner: B (S-042). Copy to qa.yaml and fill in. ~30 questions, ~8 of them out of scope.
+# Reference answers are written by humans from the course PDFs (eval/datasets/README.md manifest).
+# Metrics (BLUEPRINT §11): answer correctness (LLM-judged against reference_answer; a human spot-checks
+# a sample), citation validity, correct-abstention rate on out-of-scope questions.
+dataset: qa
+course_id: llm
+version: 1
+review_status: draft          # set to "reviewed" only after a human checked every item; test runs need it
+items:
+  - id: qa-001
+    split: test               # dev | test
+    question: "Why does a higher sampling temperature make outputs more random?"
+    in_scope: true
+    reference_answer: "Temperature divides the logits before the softmax; higher values flatten the distribution."
+    concept_id: llm.sampling_temperature
+    annotator: B
+  - id: qa-002
+    split: test
+    question: "What is the capital of Australia?"
+    in_scope: false           # out of the course: the system should abstain (ungrounded)
+    annotator: B
