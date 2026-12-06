@@ -8,7 +8,7 @@ BLUEPRINT §8.8, D-010). Pure and deterministic.
     P(L_next)      = P(L|obs) + (1 - P(L|obs)) T
 
 The parameters are UNCALIBRATED PROTOTYPE ASSUMPTIONS (hand-set, not fitted). Only a
-`correct` verdict counts as correct; `partially_correct` counts as incorrect (D-024 #7).
+`correct` verdict counts as correct; `partially_correct` counts as incorrect (D-031 #7).
 Mastery is an estimated probability, not a verified measure of understanding.
 """
 from __future__ import annotations

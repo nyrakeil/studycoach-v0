@@ -1,12 +1,12 @@
 # Owner: B
 """
-Page-aware chunking (B-012; BLUEPRINT §8.5, D-026).
+Page-aware chunking (B-012; BLUEPRINT §8.5, D-033).
 
 Input: the text of each page of ONE document. Output: overlapping chunks that keep
 page_start/page_end, so citations can point at pages. Chunks never cross a document.
 
 Size: bge-small-en-v1.5 embeds at most 512 tokens and silently truncates the rest, so
-chunks target ~400 tokens with a hard cap of ~480 and ~80 tokens of overlap (D-026;
+chunks target ~400 tokens with a hard cap of ~480 and ~80 tokens of overlap (D-033;
 the blueprint's 500-800 would lose text). Token counts are estimated from words
 (~1.3 tokens per English word); the embedding model's own tokenizer is not needed here.
 A chunk prefers to end at a sentence boundary in the last part of its window.

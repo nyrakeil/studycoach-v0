@@ -8,12 +8,12 @@ submit() OWNS ITS TRANSACTION:
   3. grade with the LLM against the stored rubric  -> LLMError: nothing is written, retry allowed
   4. ONE transaction: submission + BKT update (idempotent per submission) + misconception
      observation through A's memory interface (only for a non-correct answer on an item with a
-     target misconception; D-024 #6) + assessment status 'graded' -> commit
+     target misconception; D-031 #6) + assessment status 'graded' -> commit
   5. recommendation (remediate / practice_more / advance)
 
 On replay the verdict, score, feedback, criteria and mastery change are the stored ones; the
 recommendation is recomputed from them (it can point at a different prerequisite if mastery
-changed in between; D-027).
+changed in between; D-034).
 """
 from __future__ import annotations
 

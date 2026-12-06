@@ -135,7 +135,7 @@ Consequences:
 - Parsed with `yaml.safe_load` only.
 - 0003 needs a `correct text` column on `misconceptions` (additive to DATABASE_SCHEMA §2.2; A owns that table).
 
-**D-024 · 2026-12-05 · Provisional (B-001) — Developer B's review of code, blueprint and contracts.**
+**D-031 · 2026-12-05 · Provisional (B-001) — Developer B's review of code, blueprint and contracts.**
 Each item says what B will do. Items marked *needs A* wait for A's 👍; nothing here changes an A-owned file.
 
 1. **Migration chain vs. unmerged 0003 (*needs A*).** DATABASE_SCHEMA §6 says "write yours against the agreed `down_revision` anyway". In practice, a revision whose `down_revision` (`0003`) does not exist makes Alembic fail to load the script directory, so every `alembic` command and `tests/test_migrations.py` would fail in CI. B therefore keeps `0004_documents_vectors` and `0005_assessment_mastery` in `backend/migrations/pending/` (not on Alembic's version path) with the agreed `down_revision`s, and moves them into `versions/` in the same PR that follows A-015's merge. Until then, B's DB-backed tests build B's tables from the ORM metadata on the disposable test database. **Request to A:** land `0003` early in M1. 0005 cannot exist without it (`assessments.target_misconception_id` references `misconceptions`).
@@ -155,17 +155,17 @@ Each item says what B will do. Items marked *needs A* wait for A's 👍; nothing
 12. **Dependencies:** `app/intelligence/taxonomy.py` imports `yaml`, but PyYAML is not in `requirements.txt` (it is only installed transitively via `anthropic → tokenizers → huggingface-hub`). B appends an explicit `PyYAML` pin with the loader (B-010). That is an addition, not a bump.
 13. **Windows portability (for A):** `tests/test_contracts.py::test_production_code_never_imports_stubs` and `tests/test_llm_migration.py::test_retired_model_not_used_as_literal` read files without `encoding="utf-8"` and fail on Windows (cp1252). CI on Linux is unaffected. Suggested fix: pass `encoding="utf-8"`.
 
-**D-025 · 2026-12-05 · Open (S-004 input from B) — Schema review notes for B's tables. No change is applied without A's 👍.**
+**D-032 · 2026-12-05 · Open (S-004 input from B) — Schema review notes for B's tables. No change is applied without A's 👍.**
 B implements DATABASE_SCHEMA §2.1, §2.3 and §2.4 **as written**. Proposed refinements, all additive and optional for the MVP:
 - `documents`: enumerate `error_code` (`parse_failed`, `no_text`, `too_many_pages`, `embedding_failed`, `ingestion_interrupted`) in a CHECK; `byte_size > 0`.
-- `document_chunks`: allow `embedding`, `embedding_model` and `embedding_dim` to be NULL for quarantined chunks, with `CHECK (quarantined OR embedding IS NOT NULL)`. That would save embedding flagged chunks (see D-024 #10).
+- `document_chunks`: allow `embedding`, `embedding_model` and `embedding_dim` to be NULL for quarantined chunks, with `CHECK (quarantined OR embedding IS NOT NULL)`. That would save embedding flagged chunks (see D-031 #10).
 - `assessments`: `CHECK (kind <> 'mcq' OR options IS NOT NULL)`.
 - `assessment_submissions`: index `(user_id, created_at DESC)` for practice history.
 - `mastery_states`: index `(user_id, course_id)` for the profile query.
 - `mastery_events`: add `assessment_id` so `distinct_items` can be rebuilt from events alone (today it lives only in `mastery_states`).
-- Revision order unchanged. The blocker is the 0003 dependency (D-024 #1).
+- Revision order unchanged. The blocker is the 0003 dependency (D-031 #1).
 
-**D-026 · 2026-12-06 · Provisional (B-003; resolves D-007 pending confirmation on Render) — Local FastEmbed `bge-small-en-v1.5`, batch size 1; chunks ≤ ~480 tokens; provisional τ₁/τ₂ = 0.60/0.50.**
+**D-033 · 2026-12-06 · Provisional (B-003; resolves D-007 pending confirmation on Render) — Local FastEmbed `bge-small-en-v1.5`, batch size 1; chunks ≤ ~480 tokens; provisional τ₁/τ₂ = 0.60/0.50.**
 Benchmark: `backend/eval/bench/` (reproducible Docker image, model cached at build time, runtime offline). Results: `backend/eval/results/b003_embeddings_*.json` and the README next to them. These are emulated Render free-tier limits (512 MB without swap, 0.1 CPU) on a developer machine, n=1 per configuration. **They are not yet measured on Render**; Developer B confirms on a throwaway free service.
 
 | Rule (from D-007 / B-003) | Result at 512 MB / 0.1 CPU | Verdict |
@@ -189,21 +189,21 @@ Decision:
 - **Chunk size:** bge-small embeds at most 512 tokens and silently truncates the rest, so chunks target ~400 tokens (cap ~480, overlap ~80) instead of the blueprint's 500–800 (`app/knowledge/chunking.py`).
 - **Thresholds:** related pairs scored 0.61–0.73 and unrelated pairs 0.31–0.57, so the blueprint's 0.55 accepts unrelated text. Provisional defaults are τ₁ = 0.60 and τ₂ = 0.50 (`RETRIEVAL_TAU1`/`RETRIEVAL_TAU2`). Recalibrate on the retrieval dev split (B-004/S-042) before reporting.
 
-**D-027 · 2026-12-06 · Provisional (B-021/B-023) — Generation, grading and recommendation semantics.**
+**D-034 · 2026-12-06 · Provisional (B-021/B-023) — Generation, grading and recommendation semantics.**
 - **Generation.** No item is generated from insufficient retrieval: the call is rejected before the LLM runs. The item must cite at least one *retrieved* chunk ID, otherwise `LLMError(invalid_output)` and nothing is stored. Concept and target misconception are checked deterministically before the call: active concept of the course; misconception namespaced under the concept and present in A's reviewed YAML. An MCQ needs exactly 4 distinct options, with `expected_answer` equal to one of them.
 - **Grading.** `criteria_met` keeps only criteria that exactly match the stored rubric (case and whitespace normalised). The LLM cannot add criteria.
-- **Observation from grading (D-024 #6).** Recorded only when the item has a target misconception and the verdict is not `correct`. Status:
+- **Observation from grading (D-031 #6).** Recorded only when the item has a target misconception and the verdict is not `correct`. Status:
   - `confirmed` only if `misconception_evident` and confidence ≥ 0.7;
   - otherwise `low_confidence`, which A's memory stores as unverified, never as evidence.
   It goes through A's `record_observation` inside the same transaction. If memory raises, everything rolls back. Until A-017 merges the port writes nothing.
 - **Recommendation** (deterministic):
-  - not correct → `remediate`. Target: the same concept, or after **2 consecutive non-correct** answers on it, the weakest direct prerequisite (D-024 #8).
+  - not correct → `remediate`. Target: the same concept, or after **2 consecutive non-correct** answers on it, the weakest direct prerequisite (D-031 #8).
   - correct and `mastered` → `advance` to the first successor whose direct prerequisites are all mastered (or `null`).
   - otherwise → `practice_more`.
 - **Replay.** Verdict, score, feedback, criteria and mastery change are returned from storage. The recommendation is **recomputed**, so it can differ if mastery changed in between. That is acceptable, because the recommendation is advice and not evidence.
 - **FK to misconceptions.** `assessments.target_misconception_id` references A's table, so the taxonomy loader must have synced misconceptions before a targeted item is stored. That is already the case through `scripts/load_taxonomy.py` once A's table exists.
 
-**D-028 · 2026-12-06 · Provisional (B-017/B-025) — B's HTTP layer: practice selection, interim auth/errors/rate limits.**
+**D-035 · 2026-12-06 · Provisional (B-017/B-025) — B's HTTP layer: practice selection, interim auth/errors/rate limits.**
 - **`GET /practice/next` target, first match wins** (`app/learning/practice.py`):
   1. resume the open item, with no LLM call;
   2. a recurring misconception from A's memory on a concept that is not mastered → targeted item;
@@ -224,12 +224,12 @@ Decision:
   These live in B's modules, and the OpenAPI schema exposes them for `npm run gen:api` (S-006).
 - **Dependency.** `python-multipart==0.0.20`, needed by FastAPI for the multipart upload.
 
-**D-029 · 2026-12-06 · Provisional (B-030..B-032) — Frontend types and client for B's pages.**
+**D-036 · 2026-12-06 · Provisional (B-030..B-032) — Frontend types and client for B's pages.**
 - `lib/api-types.ts` is **generated**. The command was `openapi-typescript@7.4.4` over `app.openapi()` from `backend/main.py`, so B's pages use generated types rather than hand-written duplicates. S-006 (A) still owns adding `openapi-typescript` as a dev dependency and the `npm run gen:api` script that reproduces this file. Until then, regenerate with the same command in any PR that changes a response model.
 - B's pages call the API through `components/knowledge/client.ts`. It sends the Supabase access token as a Bearer token and reads both the `{error:{...}}` and `{detail:{...}}` error shapes. Switch to A's `lib/api.ts` once it injects the token (A-012/A-030).
 - Nav entries are added in a marked B block in `components/Shell.tsx` (TEAM_WORKSPACE).
 
-**D-030 · 2026-12-06 · Provisional (S-040) — Evaluation harness rules and extension point for A.**
+**D-037 · 2026-12-06 · Provisional (S-040) — Evaluation harness rules and extension point for A.**
 - **Runner registry.** One runner per (dataset, config): `eval.runners.register_runner(dataset, [configs], fn)`. Pairs without a runner are written as `status: not_available`, never estimated.
   - B registered: retrieval for the configs with retrieval (C1, C2, A1–A3; the result is config-independent because all of them use the same retriever); grading under C2 (a component evaluation); QA for C0/C1.
   - A registers diagnosis, recurrence (simulated, labelled as such) and policy, plus QA for C2/A1–A4 through the orchestrator.
@@ -249,9 +249,9 @@ Decision:
 |---|---|---|---|
 | Q1 | ~~Which JWT signing mode does the Supabase project use?~~ **Resolved (D-022): JWKS, ES256** | A (S-002) | Done |
 | Q2 | Which role does `DATABASE_URL` use; does it bypass RLS; is RLS on for the v0 tables? **Partly resolved (D-022):** RLS effectively on for anon reads; backend role inferred to bypass. Direct role query pending | A (S-002) + human | Dec 6 |
-| Q3 | Render plan and RAM; is pgvector available on the Supabase project? **B-003 part (D-026):** benchmarked under emulated free-tier limits (512 MB / 0.1 CPU); confirmation on Render and pgvector availability still pending | A (S-002) → B (B-003) | Dec 6 |
+| Q3 | Render plan and RAM; is pgvector available on the Supabase project? **B-003 part (D-033):** benchmarked under emulated free-tier limits (512 MB / 0.1 CPU); confirmation on Render and pgvector availability still pending | A (S-002) → B (B-003) | Dec 6 |
 | Q4 | Dev database: local Docker Postgres + pgvector, or a free second Supabase project? | A+B (S-005) | Dec 6 |
 | Q5 | When grounding is insufficient: refuse, or give a general explanation clearly labelled "not from your materials"? MVP: label it and skip the assessment | A | Dec 8 |
-| Q6 | ~~Does `partially_correct` count as incorrect in BKT (current choice) or as fractional evidence?~~ **Resolved (D-024 #7): incorrect for the MVP** | B | Done |
+| Q6 | ~~Does `partially_correct` count as incorrect in BKT (current choice) or as fractional evidence?~~ **Resolved (D-031 #7): incorrect for the MVP** | B | Done |
 | Q7 | Keep the v0 exam-context (JEE/NEET) options in the 1.0 UI? Proposal: hide them for the LLM course | A | Dec 9 |
 | Q8 | Production cutover timing for v1, and whether production v0 data needs cleanup first (A-004) | A (approval) | Dec 11 |

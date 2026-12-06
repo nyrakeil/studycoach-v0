@@ -19,4 +19,4 @@ indicative. The 50-page PDF is synthetic (450 words/page, 83 chunks of ~350 word
 | 512 MB, 1 CPU, batch 8 | 1.3 s | 252 MB | 0.016 / 0.018 s | 27.2 s | 464 MB | 422 MB |
 
 Similarity check (4 hand-written pairs, BGE query prefix): related 0.61–0.73, unrelated 0.31–0.57.
-Retrieval thresholds of 0.55 would accept unrelated text; see D-024 #4 and D-026.
+Retrieval thresholds of 0.55 would accept unrelated text; see D-031 #4 and D-033.

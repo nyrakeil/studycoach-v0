@@ -2,7 +2,7 @@
 """
 HTTP helpers shared by B's routers (knowledge/api.py, learning/api.py).
 
-Auth seam (D-024 #11): uses A's `app.core.auth.get_current_user` (A-012) when it exists.
+Auth seam (D-031 #11): uses A's `app.core.auth.get_current_user` (A-012) when it exists.
 Until then `get_current_user` below is FAIL-CLOSED (always 401), so B's v1 endpoints cannot be
 used without authentication by accident; tests override it via app.dependency_overrides.
 Identity always comes from the dependency; no request ever carries user_id.

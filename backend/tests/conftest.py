@@ -145,7 +145,7 @@ def db_session(pg_engine):
 
 
 def _pending_revisions():
-    """B revisions in migrations/pending that are not (yet) in Alembic's chain (D-024 #1)."""
+    """B revisions in migrations/pending that are not (yet) in Alembic's chain (D-031 #1)."""
     import importlib.util
     import pathlib
 

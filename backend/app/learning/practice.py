@@ -2,7 +2,7 @@
 """
 practice/next selection (B-025; API_CONTRACTS §3.7). Deterministic; the LLM only writes the item.
 
-Order (first match wins), see D-028:
+Order (first match wins), see D-035:
   1. an open (ungraded) item of the course      -> resume it, no new LLM call
   2. a recurring open misconception (A memory)  -> targeted item on its concept, unless mastered
   3. two consecutive non-correct on a concept   -> remediate its weakest direct prerequisite

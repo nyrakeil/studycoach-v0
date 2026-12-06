@@ -1,6 +1,6 @@
 # Owner: B
 """
-B's seams to A's engine (D-024 #11). Production code calls A only through these functions,
+B's seams to A's engine (D-031 #11). Production code calls A only through these functions,
 and tests monkeypatch them with the stubs package (production code never imports it).
 
 call_structured  -> app.llm.client.call_structured (A-011) when it exists; until then an

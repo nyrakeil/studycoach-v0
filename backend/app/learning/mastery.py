@@ -106,7 +106,7 @@ def apply_evidence(db: Session, *, user_id: UUID, concept_id: str, assessment_id
 
 
 def consecutive_incorrect(db: Session, *, user_id: UUID, concept_id: str, limit: int = 10) -> int:
-    """Number of most recent consecutive incorrect results on a concept (remediation loop, D-024 #8)."""
+    """Number of most recent consecutive incorrect results on a concept (remediation loop, D-031 #8)."""
     rows = db.scalars(select(MasteryEvent.correct).where(MasteryEvent.user_id == user_id,
                                                          MasteryEvent.concept_id == concept_id)
                       .order_by(MasteryEvent.created_at.desc(), MasteryEvent.id.desc()).limit(limit)).all()

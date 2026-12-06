@@ -56,7 +56,7 @@ class ConceptPrerequisite(Base):
     __table_args__ = (CheckConstraint("concept_id <> prerequisite_id", name="ck_concept_prerequisites_no_self"),)
 
 
-# ---- documents and chunks (migration 0004; pending until A's 0003 merges, D-024 #1) ------------
+# ---- documents and chunks (migration 0004; pending until A's 0003 merges, D-031 #1) ------------
 
 class Document(Base):
     __tablename__ = "documents"

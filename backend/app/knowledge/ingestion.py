@@ -36,7 +36,7 @@ from app.knowledge.screening import screen_text
 
 logger = logging.getLogger(__name__)
 
-STALE_PROCESSING = timedelta(minutes=15)  # D-024 #9
+STALE_PROCESSING = timedelta(minutes=15)  # D-031 #9
 _FILENAME_BAD = re.compile(r"[\x00-\x1f\x7f/\\]+")
 
 
@@ -141,7 +141,7 @@ def ingest_document(db: Session, *, document_id: UUID, user_id: UUID, data: byte
         return "failed"
     screens = [screen_text(c.content) for c in chunks]
     try:
-        # Quarantined chunks are embedded too: embedding_model/dim are NOT NULL (D-024 #10).
+        # Quarantined chunks are embedded too: embedding_model/dim are NOT NULL (D-031 #10).
         vectors = embedder.embed_documents([c.content for c in chunks])
     except EmbeddingUnavailable:
         _fail(db, document_id, user_id, "embedding_failed")
@@ -183,7 +183,7 @@ def run_ingestion_task(document_id: UUID, user_id: UUID, data: bytes) -> None:
 # ---- read side ----------------------------------------------------------------------------
 
 def expire_stale(db: Session, user_id: UUID) -> int:
-    """Mark this user's documents stuck in 'processing' (e.g. after a restart) as failed (D-024 #9)."""
+    """Mark this user's documents stuck in 'processing' (e.g. after a restart) as failed (D-031 #9)."""
     cutoff = datetime.now(timezone.utc) - STALE_PROCESSING
     res = db.execute(update(Document)
                      .where(Document.user_id == user_id, Document.status == "processing", Document.updated_at < cutoff)

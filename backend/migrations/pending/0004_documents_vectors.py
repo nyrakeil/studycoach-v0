@@ -5,10 +5,10 @@ Revises: 0003
 Create Date: 2026-12-06
 Owner: B (DATABASE_SCHEMA §2.3, §6)
 
-Pending until A's 0003 is merged (migrations/pending/README.md, D-024 #1).
+Pending until A's 0003 is merged (migrations/pending/README.md, D-031 #1).
 
 pgvector: created in the `extensions` schema when it exists (Supabase), otherwise in the
-default schema (local Docker, CI); a no-op when already installed (D-024 #2). The `vector`
+default schema (local Docker, CI); a no-op when already installed (D-031 #2). The `vector`
 type and the `<=>` operator are resolved through search_path. The extension is NOT dropped
 on downgrade (other objects may use it).
 Dimension 384 = BAAI/bge-small-en-v1.5 (D-007). Changing model or dimension needs a new

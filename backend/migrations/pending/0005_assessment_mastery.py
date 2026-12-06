@@ -5,7 +5,7 @@ Revises: 0004
 Create Date: 2026-12-06
 Owner: B (DATABASE_SCHEMA §2.4, §6)
 
-Pending until A's 0003 is merged (migrations/pending/README.md, D-024 #1):
+Pending until A's 0003 is merged (migrations/pending/README.md, D-031 #1):
 assessments.target_misconception_id references A's `misconceptions` table.
 
 Idempotency and integrity live in constraints: UNIQUE (user_id, idempotency_key) and

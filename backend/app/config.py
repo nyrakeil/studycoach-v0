@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     embedding_batch_size: int = Field(default=1, alias="EMBEDDING_BATCH_SIZE")  # 1 = lowest peak RAM (B-003)
     embedding_threads: int = Field(default=1, alias="EMBEDDING_THREADS")
     # Retrieval sufficiency (BLUEPRINT §8.5). PROVISIONAL: raised from 0.55/0.45 after the B-003
-    # similarity check (D-024 #4); calibrate on the retrieval dev split before reporting results.
+    # similarity check (D-031 #4); calibrate on the retrieval dev split before reporting results.
     retrieval_tau1: float = Field(default=0.60, alias="RETRIEVAL_TAU1")
     retrieval_tau2: float = Field(default=0.50, alias="RETRIEVAL_TAU2")
     # Upload limits (BLUEPRINT §8.5, §10)

@@ -11,7 +11,7 @@ Measures, in ONE fresh process (so "cold start" is real):
     batch embedding of all chunks
   - peak RSS (getrusage ru_maxrss) after every phase, plus the cgroup's memory.peak
   - cosine similarity of related vs unrelated query/passage pairs (input for the
-    retrieval sufficiency thresholds, D-024 #4)
+    retrieval sufficiency thresholds, D-031 #4)
 
 Run it in the container built from eval/bench/Dockerfile (see run_bench.sh), e.g.
   docker run --rm --memory=512m --memory-swap=512m --cpus=0.1 --network=none IMAGE

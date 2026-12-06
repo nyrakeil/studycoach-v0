@@ -4,7 +4,7 @@ Grounding: retrieval sufficiency and citation validation (B-014, B-018; BLUEPRIN
 
 Pure functions, no DB and no LLM, so they are cheap to test and reuse in the eval harness.
 
-Sufficiency (provisional thresholds, D-024 #4): grounded if top-1 similarity >= tau1 AND at
+Sufficiency (provisional thresholds, D-031 #4): grounded if top-1 similarity >= tau1 AND at
 least `min_chunks` chunks score >= tau2. tau1/tau2 come from settings and must be calibrated
 on the retrieval dev split before results are reported.
 
