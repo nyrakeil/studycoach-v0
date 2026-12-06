@@ -917,6 +917,22 @@
             ],
             "title": "Concept Mastery"
           },
+          "mastery_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "insufficient_evidence",
+                  "learning",
+                  "mastered"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mastery State"
+          },
           "misconception_count": {
             "default": 0,
             "title": "Misconception Count",

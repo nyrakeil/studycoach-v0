@@ -315,3 +315,12 @@ def test_assessment_db_error_is_rolled_back_alone(w):
     # rollback right after the failed generation (nothing else pending), then the final write commits
     assert c.index("rollback") < c.index(("record_attempt", "completed")) and c[-1] == "commit"
     assert _gen_step(w).decision == "failed" and len(istub._observations) == 1
+
+
+def test_learner_context_reports_mastery_state_with_the_raw_probability(w):
+    """The UI must not present a provisional BKT probability as an established estimate."""
+    w.mastery = MasteryEstimate(concept_id="llm.sdpa", p_mastery=0.13, n_observations=1, distinct_items=1,
+                                state="insufficient_evidence")
+    r = w.learn()
+    assert r.learner_context.concept_mastery == 0.13
+    assert r.learner_context.mastery_state == "insufficient_evidence"

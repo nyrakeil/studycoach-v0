@@ -138,10 +138,13 @@ Idempotency (keys are per user):
                     "filename": "lecture3.pdf", "page_start": 12, "page_end": 12, "quote": "…" } ] },
   "assessment": "AssessmentPublic | null",
   "learner_context": { "misconception_count": 2, "concept_mastery": 0.34,
+                       "mastery_state": "insufficient_evidence | learning | mastered | null",
                        "weak_prerequisites": ["llm.probability_softmax"] },
   "trace_id": "uuid"
 }
 ```
+
+`misconception_count` counts confirmed observations of the diagnosed misconception up to and including this answer: Learn answers plus wrong answers to check questions that target it (B's grading records those through the memory interface). `concept_mastery` is the raw BKT probability (uncalibrated); it is an established estimate only when `mastery_state` is `learning` or `mastered` (`mastery_state` added 2026-12-06, optional and additive).
 
 `status=failed` is returned as **503/502 with the error envelope**, with `details.trace_id`. It never comes back as a 200 with fabricated diagnosis fields.
 

@@ -156,10 +156,11 @@ Local only: local Postgres (§4 Option A), Supabase **Auth** for sign-in, your o
    cd backend && python scripts/demo_setup.py --user-id <your-user-id>
    ```
    This runs migrations, loads the `llm` taxonomy and ingests the PDFs through the real pipeline. It is idempotent and refuses any non-local `DATABASE_URL` or `ENVIRONMENT=production`. Alternatively, upload PDFs on the **Knowledge** page.
-5. **Central demo** (on the **Learn** page): ask *"Why are the attention scores QK^T divided by sqrt(d_k)?"* and answer *"It is only there to make attention faster to compute."* Submit the same wrong answer twice, using **New answer** in between:
-   - **1st** (first occurrence): grounding, confirmed misconception `llm.sdpa.scaling_for_efficiency` with page citations, count 1, intervention **explain_and_check**.
-   - **2nd** (recorded recurrence, read from the persisted memory): count 2, intervention **targeted_contrast**.
-   - Then answer the check question to see the BKT mastery update. **Profile** shows misconceptions, mastery and recent attempts; **Inspector** (or "Inspect this run") shows every step.
+5. **Central demo** (on the **Learn** page): use a **fresh demo account** so the first and second occurrences really are the first and second. Ask *"Why are the attention scores QK^T divided by sqrt(d_k)?"* and answer *"It is only there to make attention faster to compute."*
+   - **1st** (first occurrence): confirmed misconception "Scaling by √dₖ is for speed" with cited sources, recorded occurrences 1, intervention **Explain and check**. Don't answer the check question yet: a wrong check answer is itself a recorded occurrence.
+   - Click **Answer again** (same text, new request). **2nd** (recurrence, read from persisted memory): occurrences 2, intervention **Targeted contrast**.
+   - Then answer the check question: verdict, feedback and the mastery update. With fewer than 3 graded answers on 2+ questions the page says "Not enough evidence yet" and shows the BKT value only as a provisional internal number.
+   - **Profile**: misconception with its occurrences (Learn answers and wrong check answers), mastery, recent attempts with trace links. **Inspector** (header, or "How the coach decided") shows every step with the technical IDs.
 6. **CLI backup** (no browser): `python scripts/demo_setup.py --user-id <id> --skip-ingest --run-recurrence-demo` runs the same two requests through the real learn path, with live LLM calls. These attempts are **seeded demo history**: the IDs are printed and saved to `eval/private/demo_seed.json`, and the traces carry `request_id=demo-seed`. To start from a clean history, use a fresh demo account or a fresh local DB.
 
 Verified 2026-12-06 on a scratch local DB with `attention.pdf` and fastembed BGE-small: run 1 → `explain_and_check` (count 1), run 2 → `targeted_contrast` (count 2). That took 6 LLM calls, 37,296 input and 2,654 output tokens, and about 43 s including ingestion.

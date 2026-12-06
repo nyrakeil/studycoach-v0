@@ -722,6 +722,8 @@ export interface components {
         LearnerContext: {
             /** Concept Mastery */
             concept_mastery?: number | null;
+            /** Mastery State */
+            mastery_state?: ("insufficient_evidence" | "learning" | "mastered") | null;
             /**
              * Misconception Count
              * @default 0

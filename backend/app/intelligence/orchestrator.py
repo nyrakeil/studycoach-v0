@@ -258,6 +258,7 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
         diagnosis=_diag_out(diag), intervention=intervention, explanation=explanation, assessment=assessment,
         learner_context=LearnerContext(misconception_count=misconception_count,
                                        concept_mastery=mastery.p_mastery if mastery else None,
+                                       mastery_state=mastery.state if mastery else None,
                                        weak_prerequisites=[w.concept_id for w in weak]),
         trace_id=trace.trace_id)
     # 7) One final transaction (fenced)
