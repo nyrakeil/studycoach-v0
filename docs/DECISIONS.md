@@ -375,6 +375,11 @@ Decision:
   - *Retrieval columns:* **draft retrieval set, n=30** (Claude-drafted gold pages, **not human-verified**; 95% CIs: MRR fp 0.85–1.0, int8 0.90–1.0, so fp and int8 are not statistically distinguishable), the 7 course PDFs ingested per model in a throwaway local DB (`backend/eval/results/retrieval_compare_draft.json`). ret-009 is missed by every model: its draft gold lists only the attention paper p. 3, while SLP3 ch. 7 also answers it, a likely gold gap (left as is).
   - *Vector agreement:* cosine between fp and int8 vectors of the same 333 chunks: mean **0.9975**, min 0.9939.
   - The τ₁/τ₂ values stay provisional: they were set on fp bge-small and should be rechecked on the dev split with int8 (int8 scores differ from fp by < 0.01 cosine).
+  - **τ recheck with int8 (2026-12-06, dev splits only, draft labels, not human-verified; `eval/bench/tau_calibrate.py`, `backend/eval/results/tau_calibration_int8_dev_draft.json`):** 19 in-scope dev questions (retrieval + QA) and 3 out-of-scope (QA), k=5.
+    - In-scope top score 0.644–0.835 (median 0.794), 2nd 0.625–0.818. Out-of-scope top 0.471 / 0.585 / 0.703, 2nd 0.461 / 0.580 / 0.680.
+    - **Not separable:** out-of-scope qa-024 (diffusion models) scores above in-scope ret-007 (warmup schedule) on every one of its top-3 chunks, so no τ₁/τ₂ makes all in-scope grounded and all out-of-scope not.
+    - Current 0.60/0.50: all 19 in-scope grounded, 1 of 3 out-of-scope (qa-024) grounded. Strictest separating choice 0.70/0.68: all out-of-scope rejected (margin 0.0004), ret-007 not grounded, qa-002 within 0.015 of τ₂.
+    - **Values unchanged (0.60/0.50)** pending the humans' choice of trade-off. Citation validation still applies to anything generated from weakly related chunks.
 
 **D-034 · 2026-12-06 · Provisional (B-021/B-023) — Generation, grading and recommendation semantics.**
 - **Generation.** No item is generated from insufficient retrieval: the call is rejected before the LLM runs. The item must cite at least one *retrieved* chunk ID, otherwise `LLMError(invalid_output)` and nothing is stored. Concept and target misconception are checked deterministically before the call: active concept of the course; misconception namespaced under the concept and present in A's reviewed YAML. An MCQ needs exactly 4 distinct options, with `expected_answer` equal to one of them.

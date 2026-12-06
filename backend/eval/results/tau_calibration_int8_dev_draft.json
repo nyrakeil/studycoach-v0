@@ -1,0 +1,336 @@
+{
+  "benchmark": "tau_calibrate",
+  "verification": "draft, not human-verified",
+  "splits": "dev only",
+  "model": "Xenova/bge-small-en-v1.5-int8",
+  "k": 5,
+  "min_chunks": 2,
+  "git_commit": "62887ae",
+  "created_at": "2026-12-06T11:39:28+00:00",
+  "datasets": {
+    "retrieval.yaml": "e8e717163ac25f414fb8dc1233d6235565f57b4b1d0bab37f6d339581d5b9b97",
+    "qa.yaml": "f6bfc9fe87d354b19ba04eadc525a6d611fbbbabae98f7147e5676ac45f30670"
+  },
+  "n": {
+    "in_scope": 19,
+    "out_of_scope": 3
+  },
+  "chunks": 333,
+  "distributions": {
+    "in_scope_top": {
+      "n": 19,
+      "min": 0.6443,
+      "median": 0.7939,
+      "max": 0.8351
+    },
+    "in_scope_2nd": {
+      "n": 19,
+      "min": 0.6245,
+      "median": 0.7654,
+      "max": 0.8183
+    },
+    "out_of_scope_top": {
+      "n": 3,
+      "min": 0.4709,
+      "median": 0.5852,
+      "max": 0.7027
+    },
+    "out_of_scope_2nd": {
+      "n": 3,
+      "min": 0.461,
+      "median": 0.5804,
+      "max": 0.6796
+    }
+  },
+  "current": {
+    "tau1": 0.6,
+    "tau2": 0.5,
+    "in_scope_not_grounded": [],
+    "out_of_scope_grounded": [
+      "qa-024"
+    ],
+    "cost": 2
+  },
+  "chosen": {
+    "tau1": 0.7,
+    "tau2": 0.68,
+    "separable_on_top_score": false,
+    "margins": {
+      "in_scope_min_top": 0.6443,
+      "out_of_scope_max_top": 0.7027,
+      "in_scope_min_2nd": 0.6245,
+      "out_of_scope_max_2nd": 0.6796
+    },
+    "in_scope_not_grounded": [
+      "ret-007"
+    ],
+    "out_of_scope_grounded": [],
+    "cost": 1
+  },
+  "rows": [
+    {
+      "id": "ret-002",
+      "question": "How many attention heads does the base Transformer use, and what is the dimension of each head?",
+      "in_scope": true,
+      "scores": [
+        0.7368,
+        0.736,
+        0.7013,
+        0.6886,
+        0.6861
+      ]
+    },
+    {
+      "id": "ret-005",
+      "question": "Did learned positional embeddings perform better than sinusoidal positional encodings in the Transformer paper?",
+      "in_scope": true,
+      "scores": [
+        0.821,
+        0.8151,
+        0.8146,
+        0.7931,
+        0.7853
+      ]
+    },
+    {
+      "id": "ret-007",
+      "question": "What learning-rate schedule with warmup was used to train the Transformer?",
+      "in_scope": true,
+      "scores": [
+        0.6443,
+        0.6245,
+        0.622,
+        0.6165,
+        0.6161
+      ]
+    },
+    {
+      "id": "ret-009",
+      "question": "How are residual connections and layer normalization arranged around each sub-layer of the original Transformer?",
+      "in_scope": true,
+      "scores": [
+        0.7512,
+        0.7493,
+        0.7461,
+        0.7384,
+        0.7326
+      ]
+    },
+    {
+      "id": "ret-011",
+      "question": "How does layer normalization compute its output, including the learnable gain and offset?",
+      "in_scope": true,
+      "scores": [
+        0.8166,
+        0.8007,
+        0.7709,
+        0.7434,
+        0.7386
+      ]
+    },
+    {
+      "id": "ret-014",
+      "question": "What is weight tying between the embedding matrix and the unembedding layer?",
+      "in_scope": true,
+      "scores": [
+        0.7231,
+        0.7217,
+        0.7155,
+        0.7135,
+        0.7082
+      ]
+    },
+    {
+      "id": "ret-017",
+      "question": "How is the vocabulary chosen in top-p (nucleus) sampling?",
+      "in_scope": true,
+      "scores": [
+        0.8351,
+        0.7875,
+        0.7737,
+        0.7634,
+        0.7616
+      ]
+    },
+    {
+      "id": "ret-020",
+      "question": "How can perplexity be interpreted as a weighted average branching factor?",
+      "in_scope": true,
+      "scores": [
+        0.7718,
+        0.7508,
+        0.7335,
+        0.7238,
+        0.7098
+      ]
+    },
+    {
+      "id": "ret-024",
+      "question": "Why is UTF-8 called a variable-length encoding?",
+      "in_scope": true,
+      "scores": [
+        0.8324,
+        0.7265,
+        0.7253,
+        0.7193,
+        0.698
+      ]
+    },
+    {
+      "id": "ret-026",
+      "question": "In skip-gram with negative sampling, how many negative examples are created per positive example?",
+      "in_scope": true,
+      "scores": [
+        0.7674,
+        0.7301,
+        0.719,
+        0.712,
+        0.7081
+      ]
+    },
+    {
+      "id": "ret-029",
+      "question": "How does LoRA reduce the number of parameters updated during fine-tuning?",
+      "in_scope": true,
+      "scores": [
+        0.8266,
+        0.8014,
+        0.7901,
+        0.7411,
+        0.7127
+      ]
+    },
+    {
+      "id": "qa-002",
+      "question": "What is the benefit of using several attention heads instead of one?",
+      "in_scope": true,
+      "scores": [
+        0.7084,
+        0.6941,
+        0.6928,
+        0.6788,
+        0.6713
+      ]
+    },
+    {
+      "id": "qa-004",
+      "question": "What happens to the next-token distribution when the sampling temperature is lowered toward zero?",
+      "in_scope": true,
+      "scores": [
+        0.7706,
+        0.768,
+        0.7592,
+        0.7205,
+        0.7164
+      ]
+    },
+    {
+      "id": "qa-007",
+      "question": "Why is greedy decoding a poor choice for open-ended text generation?",
+      "in_scope": true,
+      "scores": [
+        0.83,
+        0.8183,
+        0.7932,
+        0.731,
+        0.7285
+      ]
+    },
+    {
+      "id": "qa-010",
+      "question": "Why does an n-gram model need smoothing?",
+      "in_scope": true,
+      "scores": [
+        0.8125,
+        0.8065,
+        0.7966,
+        0.7958,
+        0.789
+      ]
+    },
+    {
+      "id": "qa-013",
+      "question": "Why do modern language models use subword tokens instead of whole words?",
+      "in_scope": true,
+      "scores": [
+        0.8035,
+        0.7918,
+        0.7826,
+        0.77,
+        0.7646
+      ]
+    },
+    {
+      "id": "qa-016",
+      "question": "What objective is a transformer language model pretrained with?",
+      "in_scope": true,
+      "scores": [
+        0.7939,
+        0.7654,
+        0.7622,
+        0.7572,
+        0.7311
+      ]
+    },
+    {
+      "id": "qa-019",
+      "question": "Why does RL-based preference alignment add a penalty for drifting from the starting model?",
+      "in_scope": true,
+      "scores": [
+        0.8281,
+        0.804,
+        0.8037,
+        0.7748,
+        0.764
+      ]
+    },
+    {
+      "id": "qa-021",
+      "question": "What is the difference between sparse and dense retrieval?",
+      "in_scope": true,
+      "scores": [
+        0.7451,
+        0.7434,
+        0.7304,
+        0.7083,
+        0.6926
+      ]
+    },
+    {
+      "id": "qa-023",
+      "question": "What is the capital of Australia?",
+      "in_scope": false,
+      "scores": [
+        0.4709,
+        0.461,
+        0.4569,
+        0.4539,
+        0.4531
+      ]
+    },
+    {
+      "id": "qa-024",
+      "question": "How do diffusion models generate images from noise?",
+      "in_scope": false,
+      "scores": [
+        0.7027,
+        0.6796,
+        0.679,
+        0.6742,
+        0.6602
+      ]
+    },
+    {
+      "id": "qa-025",
+      "question": "How does Kubernetes decide which node a pod runs on?",
+      "in_scope": false,
+      "scores": [
+        0.5852,
+        0.5804,
+        0.5666,
+        0.5656,
+        0.5649
+      ]
+    }
+  ]
+}
