@@ -44,8 +44,15 @@ def env(llm_db, b_pending_schema, monkeypatch):
     monkeypatch.setenv("RETRIEVAL_TAU2", "0.05")
     config.get_settings.cache_clear()
     monkeypatch.setattr(retrieval, "get_embedder", lambda: EMB)
-    monkeypatch.setattr(ingestion, "run_ingestion_task", lambda doc_id, user_id, data: ingestion.ingest_document(
-        llm_db, document_id=doc_id, user_id=user_id, data=data, embedder=EMB))
+    def run_now(doc_id, user_id, data, reservation=None):  # the real task's cleanup, inline ingest
+        try:
+            ingestion.ingest_document(llm_db, document_id=doc_id, user_id=user_id, data=data, embedder=EMB)
+        finally:
+            data.discard()
+            if reservation is not None:
+                reservation.release()
+    monkeypatch.setattr(ingestion, "run_ingestion_task", run_now)
+    ingestion.INGEST_QUEUE.reset()
     ratelimit.limiter.reset()  # A's shared limiter (D-043); B's own was removed at the merge
     llm_replies = []
 
@@ -238,3 +245,40 @@ def test_submission_validation(env):
     assert client.post(url, json={"answer": "", "idempotency_key": str(uuid.uuid4())}).status_code == 422
     assert client.post(url, json={"answer": "x" * 4001, "idempotency_key": str(uuid.uuid4())}).status_code == 422
     assert client.post(url, json={"answer": "x", "idempotency_key": "nope"}).status_code == 422
+
+
+# ---- ingestion queue cap + spooling (D-038 amendment) --------------------------------------
+
+def test_upload_429_when_ingestion_queue_is_full_and_no_row_is_created(env, llm_db):
+    client, state, _ = env
+    held = [ingestion.INGEST_QUEUE.reserve() for _ in range(3)]  # 1 running + 2 waiting
+    try:
+        r = upload(client)
+        assert r.status_code == 429 and r.headers["Retry-After"] == "120"
+        assert r.json()["error"]["code"] == "rate_limited"
+        assert client.get("/api/v1/documents").json() == []
+    finally:
+        for h in held:
+            h.release()
+    assert upload(client).status_code == 202
+
+
+def test_upload_frees_its_queue_place_on_rejection_duplicate_and_success(env):
+    client, _, _ = env
+    assert upload(client, data=b"not a pdf").status_code == 415
+    assert upload(client).status_code == 202
+    assert upload(client).status_code == 200  # duplicate: nothing queued
+    assert len(ingestion.INGEST_QUEUE) == 0
+
+
+def test_upload_503_and_failed_document_when_spooling_fails(env, monkeypatch):
+    client, _, _ = env
+
+    def no_disk(data):
+        raise OSError("disk full")
+    monkeypatch.setattr(ingestion.PdfPayload, "spool", staticmethod(no_disk))
+    r = upload(client)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "dependency_unavailable"
+    docs = client.get("/api/v1/documents").json()
+    assert [(d["status"], d["error_code"]) for d in docs] == [("failed", "storage_failed")]
+    assert len(ingestion.INGEST_QUEUE) == 0

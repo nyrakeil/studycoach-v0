@@ -255,7 +255,7 @@ def test_pdf_bytes_are_released_before_embedding(db):
     user = uuid.uuid4()
     data = pdf()
     doc_id = accepted(db, user, data)
-    payload = ingestion.PdfPayload(data)
+    payload = ingestion.PdfPayload.spool(data)
     del data
     seen = []
     assert ingestion.ingest_document(db, document_id=doc_id, user_id=user, data=payload,
@@ -264,8 +264,9 @@ def test_pdf_bytes_are_released_before_embedding(db):
 
 
 def test_pdf_payload_hands_over_once():
-    p = ingestion.PdfPayload(b"%PDF-1.4")
-    assert not p.consumed and p.take() == b"%PDF-1.4" and p.consumed
+    p = ingestion.PdfPayload.spool(b"%PDF-1.4")
+    path = p.path
+    assert not p.consumed and p.take() == b"%PDF-1.4" and p.consumed and not path.exists()
     with pytest.raises(RuntimeError):
         p.take()
 
@@ -366,3 +367,161 @@ def test_slot_is_released_when_ingest_raises(free_slot, monkeypatch):
     with pytest.raises(RuntimeError):
         ingestion.run_ingestion_task(uuid.uuid4(), uuid.uuid4(), b"x")
     # free_slot's teardown asserts the slot is free again
+
+
+# ---- queued uploads wait on disk; queue cap (D-038 amendment) ---------------------------------
+
+@pytest.fixture
+def queue(monkeypatch, tmp_path):
+    monkeypatch.setattr(ingestion, "spool_dir", lambda: tmp_path)
+    monkeypatch.setenv("MAX_QUEUED_INGESTIONS", "2")
+    get_settings.cache_clear()
+    ingestion.INGEST_QUEUE.reset()
+    yield ingestion.INGEST_QUEUE
+    ingestion.INGEST_QUEUE.reset()
+    get_settings.cache_clear()
+
+
+def test_spooled_payload_keeps_no_bytes_in_memory(queue, tmp_path):
+    p = ingestion.PdfPayload.spool(b"%PDF-1.4 body")
+    assert p.__slots__ == ("path",) and p.path.parent == tmp_path and p.path.read_bytes() == b"%PDF-1.4 body"
+    p.discard()
+    assert p.consumed and list(tmp_path.iterdir()) == []
+    p.discard()  # idempotent
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="POSIX permissions")
+def test_spool_file_is_private(queue):
+    p = ingestion.PdfPayload.spool(b"x")
+    assert p.path.stat().st_mode & 0o777 == 0o600
+    p.discard()
+
+
+def test_spool_failure_leaves_no_file(queue, tmp_path, monkeypatch):
+    import os as _os
+
+    def broken_fdopen(fd, mode):
+        _os.close(fd)
+        raise OSError("disk full")
+    monkeypatch.setattr(ingestion.os, "fdopen", broken_fdopen)
+    with pytest.raises(OSError):
+        ingestion.PdfPayload.spool(b"x")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_sweep_removes_only_stale_spool_files(queue, tmp_path):
+    import os as _os
+
+    old, new = ingestion.PdfPayload.spool(b"old"), ingestion.PdfPayload.spool(b"new")
+    t = time.time() - ingestion.SPOOL_MAX_AGE_S - 60
+    _os.utime(old.path, (t, t))
+    assert ingestion.sweep_spool() == 1
+    assert not old.path.exists() and new.path.exists()
+    new.discard()
+
+
+def test_queue_allows_one_running_plus_two_waiting(queue):
+    held = [queue.reserve() for _ in range(3)]
+    with pytest.raises(ingestion.QueueFull):
+        queue.reserve()
+    held[0].release()
+    held[0].release()  # idempotent: frees one place only
+    assert len(queue) == 2
+    held.append(queue.reserve())
+    with pytest.raises(ingestion.QueueFull):
+        queue.reserve()
+    for r in held:
+        r.release()
+    assert len(queue) == 0
+
+
+def test_queue_cap_is_configurable(queue, monkeypatch):
+    monkeypatch.setenv("MAX_QUEUED_INGESTIONS", "0")
+    get_settings.cache_clear()
+    r = queue.reserve()
+    with pytest.raises(ingestion.QueueFull):
+        queue.reserve()
+    r.release()
+
+
+def test_queue_reservations_are_thread_safe(queue):
+    got, lock = [], threading.Lock()
+
+    def grab():
+        try:
+            r = queue.reserve()
+            with lock:
+                got.append(r)
+        except ingestion.QueueFull:
+            pass
+    ts = [threading.Thread(target=grab) for _ in range(16)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(5)
+    assert len(got) == 3 and len(queue) == 3
+
+
+def _task_env(monkeypatch, ingest):
+    import app.database
+    import app.knowledge.embeddings as embeddings
+
+    monkeypatch.setattr(app.database, "SessionLocal", FakeSession)
+    monkeypatch.setattr(embeddings, "get_embedder", lambda: EMB)
+    monkeypatch.setattr(ingestion, "ingest_document", ingest)
+
+
+def test_task_reads_spool_once_then_deletes_it_and_frees_its_place(queue, free_slot, tmp_path, monkeypatch):
+    seen = []
+    _task_env(monkeypatch, lambda db, *, data, **k: seen.append(data.take()) or "ready")
+    r, p = queue.reserve(), ingestion.PdfPayload.spool(b"%PDF-1.4")
+    ingestion.run_ingestion_task(uuid.uuid4(), uuid.uuid4(), p, r)
+    assert seen == [b"%PDF-1.4"] and list(tmp_path.iterdir()) == [] and len(queue) == 0
+
+
+def test_task_cleans_up_when_ingest_raises(queue, free_slot, tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("unexpected")
+    _task_env(monkeypatch, boom)
+    r, p = queue.reserve(), ingestion.PdfPayload.spool(b"%PDF-1.4")
+    with pytest.raises(RuntimeError):
+        ingestion.run_ingestion_task(uuid.uuid4(), uuid.uuid4(), p, r)
+    assert list(tmp_path.iterdir()) == [] and len(queue) == 0
+
+
+def test_task_cleans_up_when_document_left_processing_while_queued(queue, free_slot, tmp_path, monkeypatch):
+    _task_env(monkeypatch, lambda *a, **k: pytest.fail("must not ingest"))
+    monkeypatch.setattr(ingestion, "heartbeat", lambda d, doc, user: False)
+    monkeypatch.setattr(ingestion, "QUEUE_HEARTBEAT_S", 0.01)
+    r, p = queue.reserve(), ingestion.PdfPayload.spool(b"%PDF-1.4")
+    free_slot.acquire()
+    try:
+        ingestion.run_ingestion_task(uuid.uuid4(), uuid.uuid4(), p, r)
+    finally:
+        free_slot.release()
+    assert list(tmp_path.iterdir()) == [] and len(queue) == 0
+
+
+def test_task_cleans_up_when_embedder_unavailable(queue, free_slot, tmp_path, monkeypatch):
+    import app.database
+    import app.knowledge.embeddings as embeddings
+
+    def down():
+        raise EmbeddingUnavailable("down")
+    monkeypatch.setattr(app.database, "SessionLocal", FakeSession)
+    monkeypatch.setattr(embeddings, "get_embedder", down)
+    failed = []
+    monkeypatch.setattr(ingestion, "_fail", lambda db, d, u, code: failed.append(code) or "failed")
+    monkeypatch.setattr(ingestion, "heartbeat", lambda d, doc, user: True)
+    r, p = queue.reserve(), ingestion.PdfPayload.spool(b"%PDF-1.4")
+    ingestion.run_ingestion_task(uuid.uuid4(), uuid.uuid4(), p, r)
+    assert failed == ["embedding_failed"] and list(tmp_path.iterdir()) == [] and len(queue) == 0
+
+
+def test_spooled_upload_ingests_end_to_end(db, queue, tmp_path):
+    user = uuid.uuid4()
+    data = pdf()
+    doc_id = accepted(db, user, data)
+    payload = ingestion.PdfPayload.spool(data)
+    assert ingestion.ingest_document(db, document_id=doc_id, user_id=user, data=payload, embedder=EMB) == "ready"
+    assert n_chunks(db, doc_id) > 0 and list(tmp_path.iterdir()) == []

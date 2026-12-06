@@ -77,6 +77,8 @@ Errors (A-003): any `SQLAlchemyError` → **503** `{"detail": "Database unavaila
 
 - New → `202 DocumentOut`.
 - Duplicate (same SHA-256 for this user) → `200 DocumentOut` of the existing document.
+- Ingestion queue full (1 running + `MAX_QUEUED_INGESTIONS`, default 2, waiting; process-wide) → `429 rate_limited` with `Retry-After: 120`; no document is created. Retry later (D-038 amendment).
+- Upload could not be stored for the background task → `503 dependency_unavailable`; the document is created as `failed` / `storage_failed`.
 
 `GET /api/v1/documents?course_id=` → `DocumentOut[]`
 

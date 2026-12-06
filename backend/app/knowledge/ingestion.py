@@ -13,6 +13,9 @@ Two phases:
 Hardening for the 512 MB / 0.1 CPU instance (INTEGRATION_PLAN §8.2, D-038):
   - one ingestion at a time per process (_INGEST_SLOT); queued ones stay 'processing' and
     heartbeat while they wait, so the stale check cannot expire them;
+  - queued uploads wait on disk, not in memory: the bytes are spooled to a private temp file
+    (PdfPayload.spool) that is read once at extraction and deleted; at most
+    MAX_QUEUED_INGESTIONS may wait behind the running one (IngestQueue; more -> 429);
   - the PDF bytes are dropped right after text extraction (PdfPayload.take());
   - embeddings are computed in groups of HEARTBEAT_CHUNKS; after each group updated_at is
     bumped (only WHERE status='processing'), so a live ingest is never marked stale, and an
@@ -21,9 +24,9 @@ Hardening for the 512 MB / 0.1 CPU instance (INTEGRATION_PLAN §8.2, D-038):
     with a conditional UPDATE ... WHERE status='processing'. If the document is no longer
     processing (expired, deleted), the chunks are rolled back and the other state wins: no
     failed -> ready flip. Failure writes are conditional the same way.
-  - Limitation: queued tasks occupy a threadpool thread while waiting and hold their bytes
-    (<= MAX_UPLOAD_MB each); the upload rate limit bounds this. Lost on restart: expiry marks
-    them failed and the user re-uploads.
+  - Limitation: queued tasks occupy a threadpool thread while waiting (bounded by the queue cap).
+    Lost on restart: expiry marks them failed, leftover spool files are swept on later uploads,
+    and the user re-uploads. Process-local like the rate limiter: one worker only (D-043).
 
 Uploaded PDFs are untrusted data: their text only ever reaches an LLM inside delimited
 <course_material> blocks, and flagged chunks are quarantined (screening.py).
@@ -34,7 +37,11 @@ import hashlib
 import io
 import logging
 import re
+import os
+import tempfile
 import threading
+import time
+from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional, Union
@@ -75,24 +82,118 @@ class AcceptedUpload:
     data: bytes
 
 
+SPOOL_PREFIX = "upload-"
+SPOOL_MAX_AGE_S = 2 * 3600  # leftovers of a crashed process (normal files live minutes)
+
+
+def spool_dir() -> Path:
+    d = Path(tempfile.gettempdir()) / "studycoach-uploads"
+    d.mkdir(mode=0o700, exist_ok=True)
+    return d
+
+
+def sweep_spool(max_age_s: float = SPOOL_MAX_AGE_S) -> int:
+    """Delete spool files older than max_age_s (left behind by a crash or restart)."""
+    removed, cutoff = 0, time.time() - max_age_s
+    for f in spool_dir().glob(SPOOL_PREFIX + "*.pdf"):
+        try:
+            if f.stat().st_mtime < cutoff:
+                f.unlink()
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 class PdfPayload:
-    """Holds upload bytes for the background task. take() hands them over once and drops the
-    reference, so they can be freed after extraction even though BackgroundTasks keeps its args."""
+    """Upload bytes for the background task, spooled to a private temp file (0600) so a queued
+    upload holds no PDF bytes in memory. take() reads them once and deletes the file; discard()
+    deletes it if the ingestion never got that far. Uploaded files are untrusted data; the file
+    lives only on the instance's ephemeral disk, never in the database."""
 
-    __slots__ = ("_data",)
+    __slots__ = ("path",)
 
-    def __init__(self, data: bytes):
-        self._data: Optional[bytes] = data
+    def __init__(self, path: Union[str, Path]):
+        self.path: Optional[Path] = Path(path)
+
+    @classmethod
+    def spool(cls, data: bytes) -> "PdfPayload":
+        sweep_spool()
+        fd, name = tempfile.mkstemp(prefix=SPOOL_PREFIX, suffix=".pdf", dir=spool_dir())
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+        except BaseException:
+            Path(name).unlink(missing_ok=True)
+            raise
+        return cls(name)
 
     def take(self) -> bytes:
-        data, self._data = self._data, None
-        if data is None:
+        path, self.path = self.path, None
+        if path is None:
             raise RuntimeError("PDF payload already consumed")
-        return data
+        try:
+            return path.read_bytes()
+        finally:
+            path.unlink(missing_ok=True)
+
+    def discard(self) -> None:
+        path, self.path = self.path, None
+        if path is not None:
+            path.unlink(missing_ok=True)
 
     @property
     def consumed(self) -> bool:
-        return self._data is None
+        return self.path is None
+
+
+class QueueFull(Exception):
+    pass
+
+
+class Reservation:
+    """One place in the ingestion queue (running or waiting). release() is idempotent."""
+
+    __slots__ = ("_queue", "_released")
+
+    def __init__(self, queue: "IngestQueue"):
+        self._queue, self._released = queue, False
+
+    def release(self) -> None:
+        if not self._released:
+            self._released = True
+            self._queue._release()
+
+
+class IngestQueue:
+    """Process-wide count of ingestions that are running or waiting for _INGEST_SLOT.
+    reserve() fails once 1 running + MAX_QUEUED_INGESTIONS waiting are taken (D-038 amendment)."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._n = 0
+
+    def reserve(self) -> Reservation:
+        cap = 1 + max(0, get_settings().max_queued_ingestions)
+        with self._lock:
+            if self._n >= cap:
+                raise QueueFull(f"{self._n} ingestions in flight (cap {cap})")
+            self._n += 1
+        return Reservation(self)
+
+    def _release(self) -> None:
+        with self._lock:
+            self._n = max(0, self._n - 1)
+
+    def __len__(self) -> int:
+        return self._n
+
+    def reset(self) -> None:  # tests
+        with self._lock:
+            self._n = 0
+
+
+INGEST_QUEUE = IngestQueue()
 
 
 def safe_filename(name: Optional[str]) -> str:
@@ -258,13 +359,31 @@ def acquire_ingest_slot(still_wanted: Callable[[], bool], poll_s: Optional[float
     return True
 
 
-def run_ingestion_task(document_id: UUID, user_id: UUID, data: Union[bytes, PdfPayload]) -> None:
+def mark_failed(db: Session, document_id: UUID, user_id: UUID, code: str) -> str:
+    """processing -> failed(code) from outside the task (e.g. the upload could not be spooled)."""
+    return _fail(db, document_id, user_id, code)
+
+
+def run_ingestion_task(document_id: UUID, user_id: UUID, data: Union[bytes, PdfPayload],
+                       reservation: Optional[Reservation] = None) -> None:
     """Background-task entry point: own session, own embedder (FastAPI BackgroundTasks).
-    Only one runs at a time per process; the others wait as 'processing' (D-038)."""
+    Only one runs at a time per process; the others wait as 'processing' (D-038). Always deletes
+    the spool file and frees the queue place, whatever happens."""
     from app.database import SessionLocal
     from app.knowledge.embeddings import get_embedder
 
-    db = SessionLocal()
+    try:
+        _run_ingestion(SessionLocal, get_embedder, document_id, user_id, data)
+    finally:
+        if isinstance(data, PdfPayload):
+            data.discard()
+        if reservation is not None:
+            reservation.release()
+
+
+def _run_ingestion(session_factory, get_embedder, document_id: UUID, user_id: UUID,
+                   data: Union[bytes, PdfPayload]) -> None:
+    db = session_factory()
     try:
         if not acquire_ingest_slot(lambda: heartbeat(db, document_id, user_id)):
             logger.info("document %s left 'processing' while queued; not ingested", document_id)

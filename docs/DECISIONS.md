@@ -420,6 +420,12 @@ Decision:
 - *Limits:* single worker only (as D-043). A queued task occupies a threadpool thread while it waits. A restart loses queued and running ingests; expiry then marks them failed and the user re-uploads. Render's free-tier spin-down can do the same.
 - *Docs:* BLUEPRINT §8.5 (B's section) updated. The 413 row in API_CONTRACTS §1.1 still says "> 300 pages" and needs A's edit (shared table).
 - *Alternatives:* deriving the stale cutoff from `page_count` (rejected: it doesn't detect a dead ingest any sooner); `SELECT … FOR UPDATE` before the final write (rejected: the conditional UPDATE is simpler and doesn't hold a lock across the insert).
+- *Amendment (2026-12-06, B): queued uploads wait on disk, and the queue is capped.* Item 5 left queued uploads holding their bytes in memory (≤ `MAX_UPLOAD_MB` each).
+  - The upload endpoint now writes the bytes to a private temp file (`PdfPayload.spool`, mode 0600, under the system temp dir). The task reads the file once at extraction and deletes it; the task's `finally` also deletes it on every other path (failure, deleted or expired while queued, embedder down). Files older than 2 h, left by a crash, are swept on later uploads. PDF bytes still never reach the database.
+  - **Queue cap:** at most `MAX_QUEUED_INGESTIONS` (default **2**) uploads may wait behind the running one, process-wide (`IngestQueue`). A further new upload gets **429 `rate_limited`** with `Retry-After: 120` before any row is created. The place is reserved before the body is read and freed on rejection, duplicate (200) and spool failure.
+  - **Spool failure** (disk error) → the new row is marked `failed` / `storage_failed` and the response is 503 `dependency_unavailable`.
+  - *Why a process-wide cap, not per user:* the constraint is one 512 MB instance; per-user upload limits stay with A's `uploads` bucket. Process-local like the semaphore (single worker, D-043).
+  - Tests: `tests/knowledge/test_ingestion_hardening.py` (spool, sweep, cap, thread safety, cleanup on every task path) and `tests/test_b_api.py` (429 with no row, place freed, 503 + failed row).
 
 ## Open questions
 

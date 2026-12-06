@@ -53,21 +53,40 @@ class ConceptDetail(ConceptOut):
              responses={200: {"model": DocumentOut, "description": "Duplicate: the existing document"}})
 async def upload_document(background: BackgroundTasks, file: UploadFile, course_id: str = Form(...),
                           user_id: UUID = Depends(rate_limited_user_id("uploads")), db: Session = Depends(get_db)):
-    limit = get_settings().max_upload_mb * 1024 * 1024
-    data = await file.read(limit + 1)  # never read more than the limit + 1 byte
+    # Queue place first (1 running + MAX_QUEUED_INGESTIONS waiting, process-wide; D-038 amendment),
+    # so a full queue never leaves a 'processing' row behind. Released on every non-ingest path.
     try:
-        accepted = ingestion.accept_upload(db, user_id=user_id, course_id=course_id,
-                                           filename=file.filename or "document.pdf", data=data)
-    except ingestion.UploadRejected as e:
-        api_error(e.status, e.code, e.message)
-    if not accepted.created:
-        out = ingestion.get_document(db, user_id=user_id, document_id=accepted.document.id)
-        return JSONResponse(status_code=200, content=out.model_dump(mode="json"))
-    out = ingestion.to_out(accepted.document)
-    # PdfPayload: the task drops the bytes after extraction although BackgroundTasks keeps its args (D-038)
-    background.add_task(ingestion.run_ingestion_task, accepted.document.id, user_id,
-                        ingestion.PdfPayload(accepted.data))
-    return out
+        reservation = ingestion.INGEST_QUEUE.reserve()
+    except ingestion.QueueFull:
+        api_error(429, "rate_limited", "Too many documents are being processed right now; try again in a few minutes",
+                  {"Retry-After": "120"})
+    handed_over = False
+    try:
+        limit = get_settings().max_upload_mb * 1024 * 1024
+        data = await file.read(limit + 1)  # never read more than the limit + 1 byte
+        try:
+            accepted = ingestion.accept_upload(db, user_id=user_id, course_id=course_id,
+                                               filename=file.filename or "document.pdf", data=data)
+        except ingestion.UploadRejected as e:
+            api_error(e.status, e.code, e.message)
+        if not accepted.created:
+            out = ingestion.get_document(db, user_id=user_id, document_id=accepted.document.id)
+            return JSONResponse(status_code=200, content=out.model_dump(mode="json"))
+        doc_id = accepted.document.id
+        out = ingestion.to_out(accepted.document)
+        try:
+            # spooled to a private temp file: a queued upload holds no PDF bytes in memory
+            payload = ingestion.PdfPayload.spool(accepted.data)
+        except OSError:
+            ingestion.mark_failed(db, doc_id, user_id, "storage_failed")
+            dependency_unavailable("Upload storage")
+        del data, accepted
+        background.add_task(ingestion.run_ingestion_task, doc_id, user_id, payload, reservation)
+        handed_over = True  # the task deletes the spool file and releases the place
+        return out
+    finally:
+        if not handed_over:
+            reservation.release()
 
 
 @router.get("/documents", response_model=list[DocumentOut])
