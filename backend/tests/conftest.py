@@ -124,23 +124,33 @@ def pg_engine():
 
     # D-045: refuse anything but a local throwaway DB before any upgrade/downgrade/DROP below.
     require_disposable_db(TEST_DATABASE_URL)
-    from alembic import command
-    from alembic.config import Config
     from sqlalchemy import create_engine
 
     from app.database import sqlalchemy_url
 
-    cfg = Config(os.path.join(BACKEND_DIR, "alembic.ini"))
-    cfg.set_main_option("sqlalchemy.url", TEST_DATABASE_URL)
-    cfg.attributes["configure_logger"] = False
-    command.upgrade(cfg, "head")
     engine = create_engine(sqlalchemy_url(TEST_DATABASE_URL), hide_parameters=True)
     yield engine
     engine.dispose()
 
 
+@pytest.fixture(scope="module")
+def b_migrated(pg_engine):
+    """`alembic upgrade head` (migrations/versions) once per test module. A's DB modules
+    (test_idempotency, test_schema_consistency, test_migrations, ...) drop the public schema and
+    downgrade to base when they finish, so a once-per-session upgrade is not enough after the merge.
+    A no-op when the schema is already at head."""
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config(os.path.join(BACKEND_DIR, "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", TEST_DATABASE_URL)
+    cfg.attributes["configure_logger"] = False
+    command.upgrade(cfg, "head")
+    return pg_engine
+
+
 @pytest.fixture
-def db_session(pg_engine):
+def db_session(pg_engine, b_migrated):
     from sqlalchemy.orm import Session
 
     conn = pg_engine.connect()
@@ -176,7 +186,7 @@ def _pending_revisions():
 
 
 @pytest.fixture(scope="module")
-def b_pending_schema(pg_engine):
+def b_pending_schema(pg_engine, b_migrated):
     """Apply pending B migrations (their real upgrade()) on the disposable test DB for one test module,
     then downgrade them, so A's migration tests always see a clean chain. A's real 0003 is used when it is
     pending too; only if 0003 is neither pending nor applied is a minimal stand-in `misconceptions(id)`
