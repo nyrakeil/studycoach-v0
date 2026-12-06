@@ -58,7 +58,6 @@ export default function PatternsPage() {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-2xl font-semibold">Patterns</div>
             <div className="text-sm text-zinc-400">
               Your recurring mistake fingerprints.
             </div>

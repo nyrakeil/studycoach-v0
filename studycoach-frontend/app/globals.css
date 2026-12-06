@@ -13,24 +13,61 @@ body {
 
 body {
   margin: 0;
-  background: #09090b; /* zinc-950 */
-  color: #fafafa;      /* zinc-50 */
+  background: #08080b;
+  color: #ededf2;
+  font-feature-settings: "ss01", "cv11";
+  text-rendering: optimizeLegibility;
 }
 
-/* nicer selection */
 ::selection {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(139, 92, 246, 0.35);
 }
 
-/* subtle scrollbar */
+/* One focus treatment everywhere (keyboard only). */
+:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
   border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 *::-webkit-scrollbar-track {
   background: transparent;
+}
+
+@layer components {
+  /* Small uppercase label used for section and field captions. */
+  .eyebrow {
+    @apply text-2xs font-medium uppercase text-ink-3;
+  }
+  /* Long-form reading text (explanations). */
+  .prose-coach {
+    @apply text-md text-ink;
+    max-width: 68ch;
+  }
+  .prose-coach p + p {
+    margin-top: 0.85em;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,6 +1,12 @@
 "use client";
 
+// Owner: A (P), B (S). Shared primitives. Exports and props are stable (B's pages use them);
+// the 2026-12 redesign only changed their styling (design tokens in tailwind.config.js).
 import { ChevronDown } from "lucide-react";
+
+const FIELD =
+  "w-full rounded-md border border-line bg-surface-2 px-3 py-2.5 text-base text-ink placeholder:text-ink-3 " +
+  "outline-none transition hover:border-line-strong focus:border-coach-line focus:shadow-focus";
 
 export function Card({
   title,
@@ -14,27 +20,18 @@ export function Card({
   right?: React.ReactNode;
 }) {
   return (
-    <div
-      className={[
-        "rounded-3xl border border-zinc-900/70",
-        "bg-zinc-950/70 backdrop-blur",
-        "shadow-[0_0_0_1px_rgba(255,255,255,0.04),0_30px_100px_rgba(0,0,0,0.65)]",
-        "transition-transform duration-200",
-        "hover:-translate-y-[1px]",
-      ].join(" ")}
-    >
+    <section className="rounded-lg border border-line bg-surface-1">
       {(title || subtitle || right) && (
-        <div className="flex items-start justify-between gap-4 px-6 pt-6">
-          <div>
-            {title && <div className="text-base font-semibold tracking-tight">{title}</div>}
-            {subtitle && <div className="mt-1 text-sm text-zinc-400 leading-relaxed">{subtitle}</div>}
+        <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-3.5">
+          <div className="min-w-0">
+            {title && <h2 className="text-base font-semibold tracking-tight text-ink">{title}</h2>}
+            {subtitle && <p className="mt-0.5 text-sm text-ink-2">{subtitle}</p>}
           </div>
-          {right}
-        </div>
+          {right && <div className="shrink-0">{right}</div>}
+        </header>
       )}
-
-      <div className="px-6 pb-6 pt-5">{children}</div>
-    </div>
+      <div className="px-5 py-4">{children}</div>
+    </section>
   );
 }
 
@@ -47,19 +44,13 @@ export function Pill({
 }) {
   const toneClass =
     tone === "good"
-      ? "border-emerald-900/60 bg-emerald-950/30 text-emerald-200"
+      ? "border-ok-line bg-ok-soft text-ok"
       : tone === "bad"
-      ? "border-rose-900/60 bg-rose-950/30 text-rose-200"
-      : "border-zinc-800/80 bg-zinc-900/60 text-zinc-200";
+      ? "border-danger-line bg-danger-soft text-danger"
+      : "border-line-strong bg-surface-2 text-ink-2";
 
   return (
-    <span
-      className={[
-        "inline-flex items-center rounded-full border px-3 py-1 text-xs",
-        "shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]",
-        toneClass,
-      ].join(" ")}
-    >
+    <span className={`inline-flex items-center whitespace-nowrap rounded-sm border px-2 py-0.5 text-xs font-medium ${toneClass}`}>
       {children}
     </span>
   );
@@ -79,29 +70,16 @@ export function Button({
   variant?: "primary" | "ghost";
 }) {
   const base =
-    "inline-flex items-center justify-center rounded-2xl px-4 py-3 text-sm font-medium transition active:scale-[0.99]";
+    "inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-base font-medium transition " +
+    "active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0";
 
   const styles =
     variant === "primary"
-      ? [
-          "bg-zinc-50 text-zinc-950",
-          "hover:bg-white",
-          "shadow-[0_10px_30px_rgba(255,255,255,0.06)]",
-          "disabled:opacity-60 disabled:cursor-not-allowed",
-        ].join(" ")
-      : [
-          "border border-zinc-800/80 bg-zinc-950/50 text-zinc-200",
-          "hover:bg-zinc-900/60",
-          "disabled:opacity-60 disabled:cursor-not-allowed",
-        ].join(" ");
+      ? "bg-coach text-white shadow-[0_1px_0_rgba(255,255,255,0.18)_inset] hover:bg-coach-hi"
+      : "border border-line-strong bg-transparent text-ink hover:bg-surface-2";
 
   return (
-    <button
-      type={type ?? "button"}
-      disabled={disabled}
-      onClick={onClick}
-      className={`${base} ${styles}`}
-    >
+    <button type={type ?? "button"} disabled={disabled} onClick={onClick} className={`${base} ${styles}`}>
       {children}
     </button>
   );
@@ -124,12 +102,7 @@ export function Input({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      className={[
-        "w-full rounded-2xl border border-zinc-800/80 bg-zinc-950/60",
-        "px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600",
-        "outline-none transition",
-        "focus:border-zinc-600 focus:shadow-[0_0_0_3px_rgba(255,255,255,0.06)]",
-      ].join(" ")}
+      className={FIELD}
     />
   );
 }
@@ -151,12 +124,7 @@ export function TextArea({
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       rows={rows}
-      className={[
-        "w-full rounded-2xl border border-zinc-800/80 bg-zinc-950/60",
-        "px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600",
-        "outline-none transition",
-        "focus:border-zinc-600 focus:shadow-[0_0_0_3px_rgba(255,255,255,0.06)]",
-      ].join(" ")}
+      className={`${FIELD} resize-y leading-relaxed`}
     />
   );
 }
@@ -172,22 +140,14 @@ export function Select({
 }) {
   return (
     <div className="relative">
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={[
-          "w-full appearance-none rounded-2xl border border-zinc-800/80 bg-zinc-950/60",
-          "px-4 py-3 pr-10 text-sm text-zinc-100 outline-none transition",
-          "focus:border-zinc-600 focus:shadow-[0_0_0_3px_rgba(255,255,255,0.06)]",
-        ].join(" ")}
-      >
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD} appearance-none pr-9`}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
         ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
     </div>
   );
 }
