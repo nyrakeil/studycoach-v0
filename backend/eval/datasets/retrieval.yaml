@@ -1,0 +1,261 @@
+# Owner: B (B-004, S-042). DRAFT: questions and gold pages drafted by Claude Code from the PDF text;
+# a human must check every gold page against the PDF before review_status becomes "reviewed".
+# Gold pages are physical PDF pages (1 = first page of the file), as pypdf and ingestion count them.
+# Metrics (BLUEPRINT §11): hit@k (k=1,3,5), MRR, latency. A chunk is a hit when it is from a gold
+# document and its [page_start, page_end] overlaps a gold page.
+dataset: retrieval
+course_id: llm
+version: 1
+review_status: draft          # unreviewed: gold pages are suggestions
+documents:                    # doc_key -> README manifest row (filename + sha256); PDFs stay in eval/private/pdfs
+  - {doc_key: attention, filename: attention.pdf, sha256: "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697"}
+  - {doc_key: slp3_ch2, filename: slp3_ch2.pdf, sha256: "f50f7fb905c01813c6b3bf688418dc60a2be8d904de604f298e43b9e27cbe931"}
+  - {doc_key: slp3_ch3, filename: slp3_ch3.pdf, sha256: "4c49ef5fd5ee99cd4e01d8c755662756daf701bbe3db4da5abf693a64485e60f"}
+  - {doc_key: slp3_ch5, filename: slp3_ch5.pdf, sha256: "6798e04e407798ab1256fd34bfaca2da5227b3b723ec3f32d7820f425f573068"}
+  - {doc_key: slp3_ch7, filename: slp3_ch7.pdf, sha256: "da163c809e49c3dc1ac5acd6447cb76ef9ff1a75b52617656ce509812a8e6b6b"}
+  - {doc_key: slp3_ch8, filename: slp3_ch8.pdf, sha256: "802ca6462e52530a766ef0c83c1d1d950d8c13c7e508a5d200436a574648e112"}
+  - {doc_key: slp3_ch11, filename: slp3_ch11.pdf, sha256: "c7d23a1ebda397cfe1135195b686d6c81a2cdae9c9c9e623487c715befbd7054"}
+items:
+  - id: ret-001
+    split: test
+    question: "Why are the query-key dot products divided by the square root of d_k in scaled dot-product attention?"
+    gold:
+      - {doc_key: attention, pages: [4]}
+    concept_id: llm.sdpa
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-002
+    split: dev
+    question: "How many attention heads does the base Transformer use, and what is the dimension of each head?"
+    gold:
+      - {doc_key: attention, pages: [5]}
+    concept_id: llm.multi_head_attention
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-003
+    split: test
+    question: "What does multi-head attention let the model do that a single attention head cannot?"
+    gold:
+      - {doc_key: attention, pages: [5]}
+    concept_id: llm.multi_head_attention
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-004
+    split: test
+    question: "How does the original Transformer encode token positions with sine and cosine functions?"
+    gold:
+      - {doc_key: attention, pages: [6]}
+      - {doc_key: slp3_ch7, pages: [17]}
+    concept_id: llm.positional_encoding
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-005
+    split: dev
+    question: "Did learned positional embeddings perform better than sinusoidal positional encodings in the Transformer paper?"
+    gold:
+      - {doc_key: attention, pages: [6, 9]}
+    concept_id: llm.positional_encoding
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-006
+    split: test
+    question: "How does the decoder stop a position from attending to later positions?"
+    gold:
+      - {doc_key: attention, pages: [5]}
+      - {doc_key: slp3_ch7, pages: [13]}
+    concept_id: llm.self_attention
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-007
+    split: dev
+    question: "What learning-rate schedule with warmup was used to train the Transformer?"
+    gold:
+      - {doc_key: attention, pages: [7]}
+    concept_id: llm.transformer_architecture
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-008
+    split: test
+    question: "What value of label smoothing did the Transformer use, and how did it affect perplexity and BLEU?"
+    gold:
+      - {doc_key: attention, pages: [8]}
+    concept_id: llm.transformer_architecture
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-009
+    split: dev
+    question: "How are residual connections and layer normalization arranged around each sub-layer of the original Transformer?"
+    gold:
+      - {doc_key: attention, pages: [3]}
+    concept_id: llm.transformer_architecture
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-010
+    split: test
+    question: "What is the difference between the prenorm transformer block and the original post-norm design?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [9, 12]}
+    concept_id: llm.transformer_architecture
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-011
+    split: dev
+    question: "How does layer normalization compute its output, including the learnable gain and offset?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [10, 11]}
+    concept_id: llm.transformer_architecture
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-012
+    split: test
+    question: "What is the residual stream view of a transformer block?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [8, 9]}
+    concept_id: llm.transformer_architecture
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-013
+    split: test
+    question: "Why do the feedforward layers hold most of a transformer's parameters?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [10]}
+    concept_id: llm.transformer_architecture
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-014
+    split: dev
+    question: "What is weight tying between the embedding matrix and the unembedding layer?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [18, 19]}
+    concept_id: llm.embeddings
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-015
+    split: test
+    question: "What is teacher forcing when training a transformer language model?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [25]}
+    concept_id: llm.pretraining
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-016
+    split: test
+    question: "How does temperature sampling change the probability distribution over next tokens?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [22, 23, 24]}
+    concept_id: llm.sampling_temperature
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-017
+    split: dev
+    question: "How is the vocabulary chosen in top-p (nucleus) sampling?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [24, 25]}
+    concept_id: llm.decoding_strategies
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-018
+    split: test
+    question: "Why is greedy decoding usually not used with large language models?"
+    gold:
+      - {doc_key: slp3_ch7, pages: [21, 22]}
+    concept_id: llm.decoding_strategies
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-019
+    split: test
+    question: "How is the perplexity of a language model on a test set defined?"
+    gold:
+      - {doc_key: slp3_ch3, pages: [9]}
+      - {doc_key: slp3_ch7, pages: [27]}
+    concept_id: llm.evaluation_perplexity
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-020
+    split: dev
+    question: "How can perplexity be interpreted as a weighted average branching factor?"
+    gold:
+      - {doc_key: slp3_ch3, pages: [10, 11]}
+    concept_id: llm.evaluation_perplexity
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-021
+    split: test
+    question: "How does Laplace (add-one) smoothing deal with n-grams that never appeared in training?"
+    gold:
+      - {doc_key: slp3_ch3, pages: [14, 15]}
+    concept_id: llm.language_modeling
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-022
+    split: test
+    question: "What is the Markov assumption in n-gram language models?"
+    gold:
+      - {doc_key: slp3_ch3, pages: [3]}
+    concept_id: llm.language_modeling
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-023
+    split: test
+    question: "How does the byte-pair encoding (BPE) training algorithm build its vocabulary?"
+    gold:
+      - {doc_key: slp3_ch2, pages: [11, 12, 13]}
+    concept_id: llm.tokenization
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-024
+    split: dev
+    question: "Why is UTF-8 called a variable-length encoding?"
+    gold:
+      - {doc_key: slp3_ch2, pages: [9, 10]}
+    concept_id: llm.tokenization
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-025
+    split: test
+    question: "How is cosine similarity between two word vectors related to the dot product?"
+    gold:
+      - {doc_key: slp3_ch5, pages: [8, 9]}
+    concept_id: llm.embeddings
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-026
+    split: dev
+    question: "In skip-gram with negative sampling, how many negative examples are created per positive example?"
+    gold:
+      - {doc_key: slp3_ch5, pages: [14]}
+    concept_id: llm.embeddings
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-027
+    split: test
+    question: "What are the steps of retrieval-augmented generation for answering a question?"
+    gold:
+      - {doc_key: slp3_ch11, pages: [16, 17]}
+    concept_id: llm.rag
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-028
+    split: test
+    question: "What is a hallucination, and how can retrieval-augmented generation help reduce it?"
+    gold:
+      - {doc_key: slp3_ch11, pages: [2, 16]}
+    concept_id: llm.hallucination
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-029
+    split: dev
+    question: "How does LoRA reduce the number of parameters updated during fine-tuning?"
+    gold:
+      - {doc_key: slp3_ch8, pages: [6]}
+    concept_id: llm.fine_tuning
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
+  - id: ret-030
+    split: test
+    question: "How does Direct Preference Optimization differ from RLHF with PPO?"
+    gold:
+      - {doc_key: slp3_ch8, pages: [14, 15]}
+    concept_id: llm.rlhf
+    annotator: draft-ai          # set to the human who checked the gold page
+    reviewed: false
