@@ -83,6 +83,23 @@ def test_dataset_structure_errors(tmp_path):
                                                           "in_scope": True}]}))
 
 
+@pytest.mark.parametrize("kind,item", [
+    ("diagnosis", {"question": "q", "student_answer": "a", "labels": {"A": "llm.x.y"}}),
+    ("recurrence", {"learner": "l1", "steps": [{"q": "q"}]}),
+    ("policy", {"signals": {"repeat_count": 2}, "gold_intervention": "contrastive"}),
+])
+def test_a_dataset_kinds_are_validated(tmp_path, kind, item):
+    """INTEGRATION_PLAN §6.2: A's kinds go through the same checks as B's."""
+    ok = load(write(tmp_path, {"dataset": kind, "items": [{"id": "1", "split": "dev", **item}]}))
+    assert ok.kind == kind and ok.review_status == "draft"
+    first = next(iter(item))
+    bad = {k: v for k, v in item.items() if k != first}
+    with pytest.raises(DatasetError, match="missing"):
+        load(write(tmp_path, {"dataset": kind, "items": [{"id": "1", "split": "dev", **bad}]}, "b.yaml"))
+    with pytest.raises(DatasetError, match="split"):
+        load(write(tmp_path, {"dataset": kind, "items": [{"id": "1", "split": "x", **item}]}, "c.yaml"))
+
+
 def test_gold_label():
     assert gold_label(GRADING_ITEM) == "correct"
     assert gold_label({**GRADING_ITEM, "labels": {"A": "correct", "B": "incorrect"}}) is None
@@ -172,17 +189,36 @@ def test_cli_errors(tmp_path, capsys):
     assert harness.main(["--dataset", str(qa)]) == 2  # --user-id required
 
 
-def test_token_counter_reads_the_llm_service_log():
+def test_token_counter_reads_llm_usage_records():
     c = harness.TokenCounter()
-    log = logging.getLogger("app.services.claude_json")
+    log = logging.getLogger(harness.USAGE_LOGGER)
     log.addHandler(c)
     log.setLevel(logging.INFO)
     try:
-        log.info("claude call model=%s stop_reason=%s input_tokens=%s output_tokens=%s", "m", "end_turn", 120, 30)
-        log.info("something else")
+        log.info("llm usage task=%s", "t", extra={"llm_usage": {"input_tokens": 120, "output_tokens": 30}})
+        log.info("llm usage task=%s", "t", extra={"llm_usage": {"input_tokens": None, "output_tokens": 5}})
+        log.info("something else")  # no llm_usage -> ignored
+        log.info("claude call model=%s stop_reason=%s input_tokens=%s output_tokens=%s", "m", "end_turn", 9, 9)
     finally:
         log.removeHandler(c)
-    assert c.as_dict() == {"llm_calls": 1, "input_tokens": 120, "output_tokens": 30}
+        log.setLevel(logging.NOTSET)
+    assert c.as_dict() == {"llm_calls": 2, "input_tokens": 120, "output_tokens": 35}
+
+
+def test_harness_counts_tokens_through_the_real_llm_client(tmp_path, mock_api):
+    """INTEGRATION_PLAN §6.3: a run through ports.call_structured -> app.llm.client (HTTP mocked) counts
+    non-zero tokens. Before the switch, every run after the merge would have reported 0."""
+    from app.learning import ports
+
+    mock_api.respond(text=json.dumps({"verdict": "correct", "score": 1.0, "feedback": "f"}))
+    out = tmp_path / "out"
+    assert harness.main(["--dataset", str(grading_ds(tmp_path)), "--configs", "C2", "--split", "test",
+                         "--live", "--out-dir", str(out)], call_llm=ports.call_structured) == 0
+    c2 = results(out)["C2"]
+    assert c2["status"] == "completed"
+    n = len(mock_api.requests)
+    assert n >= 4  # one per graded test item (repairs would add more)
+    assert c2["usage"] == {"llm_calls": n, "input_tokens": 100 * n, "output_tokens": 50 * n}
 
 
 # ---- DB-backed runners (needs TEST_DATABASE_URL) -----------------------------------------

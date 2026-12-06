@@ -120,6 +120,10 @@ TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 def pg_engine():
     if not TEST_DATABASE_URL:
         pytest.skip("TEST_DATABASE_URL not set (needs a disposable Postgres)")
+    from tests.db_safety import require_disposable_db
+
+    # D-045: refuse anything but a local throwaway DB before any upgrade/downgrade/DROP below.
+    require_disposable_db(TEST_DATABASE_URL)
     from alembic import command
     from alembic.config import Config
     from sqlalchemy import create_engine
@@ -151,7 +155,8 @@ def db_session(pg_engine):
 
 
 def _pending_revisions():
-    """B revisions in migrations/pending that are not (yet) in Alembic's chain (D-031 #1)."""
+    """Revisions in migrations/pending that are not (yet) in Alembic's chain (D-031 #1): B's 0004/0005 and,
+    since the merge of A's PR #2, A's 0003/0006. Returned in file order (0003 -> 0006), which is chain order."""
     import importlib.util
     import pathlib
 
@@ -173,8 +178,9 @@ def _pending_revisions():
 @pytest.fixture(scope="module")
 def b_pending_schema(pg_engine):
     """Apply pending B migrations (their real upgrade()) on the disposable test DB for one test module,
-    then downgrade them, so A's migration tests always see a clean chain. While A's 0003 is not merged,
-    a minimal stand-in `misconceptions(id)` table is created for 0005's foreign key and dropped afterwards."""
+    then downgrade them, so A's migration tests always see a clean chain. A's real 0003 is used when it is
+    pending too; only if 0003 is neither pending nor applied is a minimal stand-in `misconceptions(id)`
+    table created for 0005's foreign key (and dropped afterwards)."""
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
     from sqlalchemy import text
@@ -182,7 +188,8 @@ def b_pending_schema(pg_engine):
     mods = _pending_revisions()
     stand_in = False
     with pg_engine.begin() as conn:
-        if mods and conn.execute(text("select to_regclass('misconceptions')")).scalar() is None:
+        has_0003 = any(m.revision == "0003" for m in mods)
+        if mods and not has_0003 and conn.execute(text("select to_regclass('misconceptions')")).scalar() is None:
             conn.execute(text("CREATE TABLE misconceptions (id text PRIMARY KEY)"))  # test-only stand-in
             stand_in = True
         with Operations.context(MigrationContext.configure(conn)):
@@ -208,6 +215,21 @@ def llm_db(db_session):
     sync_taxonomy(db_session, load_concepts("llm"))
     db_session.flush()
     return db_session
+
+
+def seed_misconception(db, mis_id: str, concept_id: str = "llm.sdpa") -> None:
+    """Make `mis_id` exist for FKs from B's tables. With A's real 0003 table (NOT NULL columns) a full test
+    row is inserted; with the pre-merge stand-in `misconceptions(id)` only the id. Inside the rolled-back
+    test transaction, so nothing persists."""
+    from sqlalchemy import inspect, text
+
+    cols = {c["name"] for c in inspect(db.connection()).get_columns("misconceptions")}
+    if "course_id" in cols:
+        db.execute(text("INSERT INTO misconceptions (id, course_id, concept_id, name, description, correct) "
+                        "VALUES (:id, 'llm', :c, 'test misconception', 'test only', 'test only') "
+                        "ON CONFLICT DO NOTHING"), {"id": mis_id, "c": concept_id})
+    else:
+        db.execute(text("INSERT INTO misconceptions (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": mis_id})
 
 
 def make_graded_submission(db, *, user_id, concept_id="llm.sdpa", verdict="correct", kind="short_answer",

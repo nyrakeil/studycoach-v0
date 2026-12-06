@@ -37,21 +37,24 @@ NEEDS_LLM = {"grading", "qa"}
 NEEDS_DB = {"retrieval", "qa"}
 
 
+USAGE_LOGGER = "app.llm.usage"  # A's shared LLM service: one record per API response, repairs included (D-048)
+
+
 class TokenCounter(logging.Handler):
-    """Sums input/output tokens from the shared LLM service's per-call log line (no change to A's code)."""
+    """Sums tokens from the structured `record.llm_usage` that app.llm.client emits on the `app.llm.usage`
+    logger (INTEGRATION_PLAN §6.3). The message text is not parsed; records without llm_usage are ignored."""
 
     def __init__(self):
         super().__init__(level=logging.INFO)
         self.calls = self.input_tokens = self.output_tokens = 0
 
     def emit(self, record: logging.LogRecord) -> None:
-        if not str(record.msg).startswith("claude call model="):
+        usage = getattr(record, "llm_usage", None)
+        if not isinstance(usage, dict):
             return
         self.calls += 1
-        args = record.args if isinstance(record.args, tuple) else ()
-        if len(args) >= 4:
-            self.input_tokens += int(args[2] or 0)
-            self.output_tokens += int(args[3] or 0)
+        self.input_tokens += int(usage.get("input_tokens") or 0)
+        self.output_tokens += int(usage.get("output_tokens") or 0)
 
     def as_dict(self) -> dict:
         return {"llm_calls": self.calls, "input_tokens": self.input_tokens, "output_tokens": self.output_tokens}
@@ -92,11 +95,16 @@ def run_one(ds: Dataset, cfg: EvalConfig, split: str, ctx: runners.RunContext, *
     if ds.kind in NEEDS_LLM and not live:
         return {**base, "status": "skipped", "reason": "needs live LLM calls: rerun with --live"}
     counter = TokenCounter()
-    logging.getLogger("app.services.claude_json").addHandler(counter)
+    usage_log = logging.getLogger(USAGE_LOGGER)
+    old_level = usage_log.level
+    usage_log.addHandler(counter)
+    if usage_log.getEffectiveLevel() > logging.INFO:
+        usage_log.setLevel(logging.INFO)  # records must reach the handler even if logging is unconfigured
     try:
         out = runner(ds, items, cfg, ctx)
     finally:
-        logging.getLogger("app.services.claude_json").removeHandler(counter)
+        usage_log.removeHandler(counter)
+        usage_log.setLevel(old_level)
     return {**base, "status": "completed", "usage": counter.as_dict(), **out}
 
 

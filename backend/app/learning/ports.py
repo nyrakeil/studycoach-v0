@@ -69,7 +69,7 @@ def _legacy_call(*, task: str, system: str, blocks: list[PromptBlock], output_mo
                 raise LLMError(kind, f"{task}: {e.reason}") from e
             last_error = e
             continue
-        except Exception as e:  # network / API errors from the SDK; never import anthropic here
+        except Exception as e:  # network / API errors from the SDK (the SDK module is never imported in B code)
             kind = "rate_limited" if type(e).__name__ == "RateLimitError" else "unavailable"
             logger.warning("llm call %s failed: %s", task, type(e).__name__)
             raise LLMError(kind, f"{task}: {type(e).__name__}") from e

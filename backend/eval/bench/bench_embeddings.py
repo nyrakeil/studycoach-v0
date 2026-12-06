@@ -75,7 +75,7 @@ def rss_peak_mb() -> float:
 
 def rss_now_mb() -> float:
     try:
-        with open("/proc/self/status") as f:
+        with open("/proc/self/status", encoding="utf-8") as f:
             for line in f:
                 if line.startswith("VmRSS:"):
                     return int(line.split()[1]) / 1024.0
@@ -87,7 +87,7 @@ def rss_now_mb() -> float:
 def read_cgroup(name: str):
     for path in (f"/sys/fs/cgroup/{name}",):
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 return f.read().strip()
         except OSError:
             continue

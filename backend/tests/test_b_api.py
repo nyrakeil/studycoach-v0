@@ -9,12 +9,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.contracts.common import LLMError
+from app.core import ratelimit
+from app.core.auth import CurrentUser
 from app.database import get_db
 from app.db.models_learning import Assessment
 from app.knowledge import ingestion, retrieval
 from app.knowledge.embeddings import HashEmbedder
 from app.learning import http, ports
 from eval.synthetic_pdf import make_pdf_from_pages
+from tests.conftest import seed_misconception
 
 MIS = "llm.sdpa.scaling_for_efficiency"
 SDPA = ("Scaled dot-product attention divides the dot products of queries and keys by the square root of the key "
@@ -22,16 +25,16 @@ SDPA = ("Scaled dot-product attention divides the dot products of queries and ke
 EMB = HashEmbedder()
 
 
-class User:
-    def __init__(self):
-        self.id = uuid.uuid4()
+def User():
+    """The shape A's get_current_user returns (verified token -> CurrentUser)."""
+    return CurrentUser(user_id=uuid.uuid4(), role="authenticated")
 
 
 @pytest.fixture
 def env(llm_db, b_pending_schema, monkeypatch):
     import main
 
-    llm_db.execute(text("INSERT INTO misconceptions (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": MIS})
+    seed_misconception(llm_db, MIS)
     state = {"user": User()}
     main.app.dependency_overrides[get_db] = lambda: llm_db
     main.app.dependency_overrides[http.get_current_user] = lambda: state["user"]
@@ -43,8 +46,7 @@ def env(llm_db, b_pending_schema, monkeypatch):
     monkeypatch.setattr(retrieval, "get_embedder", lambda: EMB)
     monkeypatch.setattr(ingestion, "run_ingestion_task", lambda doc_id, user_id, data: ingestion.ingest_document(
         llm_db, document_id=doc_id, user_id=user_id, data=data, embedder=EMB))
-    for lim in (http.SUBMIT_LIMIT, http.GENERATE_LIMIT, http.UPLOAD_LIMIT):
-        lim.reset()
+    ratelimit.limiter.reset()  # A's shared limiter (D-043); B's own was removed at the merge
     llm_replies = []
 
     def fake_llm(*, task, system, blocks, output_model, max_tokens):
@@ -88,7 +90,7 @@ def test_endpoints_fail_closed_without_auth(llm_db, b_pending_schema):
                                  ("get", "/api/v1/practice/next?course_id=llm"),
                                  ("get", f"/api/v1/assessments/{uuid.uuid4()}")]:
                 r = getattr(client, method)(path)
-                assert r.status_code == 401 and r.json()["detail"]["code"] == "unauthenticated"
+                assert r.status_code == 401 and r.json()["error"]["code"] == "unauthenticated"
     finally:
         main.app.dependency_overrides.clear()
 
@@ -125,16 +127,19 @@ def test_upload_ingest_list_get_search_delete(env):
 def test_upload_rejections_use_error_codes(env):
     client, _, _ = env
     r = upload(client, data=b"not a pdf at all")
-    assert r.status_code == 415 and r.json()["detail"]["code"] == "unsupported_media_type"
+    assert r.status_code == 415 and r.json()["error"]["code"] == "unsupported_media_type"
     assert upload(client, course="nope").status_code == 404
 
 
 def test_upload_rate_limit(env, monkeypatch):
     client, _, _ = env
-    monkeypatch.setattr(http.UPLOAD_LIMIT, "limit", 1)
+    monkeypatch.setenv("RATE_LIMIT_UPLOADS_PER_DAY", "1")
+    from app import config
+    config.get_settings.cache_clear()
     assert upload(client).status_code == 202
     r = upload(client)
     assert r.status_code == 429 and "Retry-After" in r.headers
+    assert r.json()["error"]["code"] == "rate_limited" and r.json()["error"]["details"]["bucket"] == "uploads"
 
 
 def test_retrieval_unavailable_is_503(env, monkeypatch):
@@ -145,7 +150,7 @@ def test_retrieval_unavailable_is_503(env, monkeypatch):
         raise EmbeddingUnavailable("down")
     monkeypatch.setattr(retrieval, "get_embedder", boom)
     r = client.post("/api/v1/retrieval/search", json={"course_id": "llm", "query": "x"})
-    assert r.status_code == 503 and r.json()["detail"]["code"] == "dependency_unavailable"
+    assert r.status_code == 503 and r.json()["error"]["code"] == "dependency_unavailable"
 
 
 # ---- concepts ----------------------------------------------------------------------------
@@ -196,7 +201,7 @@ def test_practice_generate_get_submit_replay_conflict(env, monkeypatch):
     replay = client.post(url, json={"answer": "it keeps softmax from saturating", "idempotency_key": key})
     assert replay.json() == first.json()
     conflict = client.post(url, json={"answer": "something else", "idempotency_key": key})
-    assert conflict.status_code == 409 and conflict.json()["detail"]["code"] == "idempotency_conflict"
+    assert conflict.status_code == 409 and conflict.json()["error"]["code"] == "idempotency_conflict"
 
     state["user"] = User()
     assert client.get(f"/api/v1/assessments/{item['assessment_id']}").status_code == 404
@@ -215,8 +220,8 @@ def test_llm_failures_map_to_errors_and_store_nothing(env, llm_db, monkeypatch, 
                         lambda db, **kw: Target("practice_more", "llm.sdpa", None, "t"))
     llm.append(LLMError(kind))
     r = client.get("/api/v1/practice/next?course_id=llm")
-    assert r.status_code == status and r.json()["detail"]["code"] == code
-    assert llm_db.query(Assessment).filter_by(user_id=state["user"].id).count() == 0
+    assert r.status_code == status and r.json()["error"]["code"] == code
+    assert llm_db.query(Assessment).filter_by(user_id=state["user"].user_id).count() == 0
 
     llm.append("AUTO_ITEM")
     item = client.get("/api/v1/practice/next?course_id=llm").json()["assessment"]

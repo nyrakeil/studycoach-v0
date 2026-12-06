@@ -21,7 +21,8 @@ from app.database import get_db
 from app.db.models_knowledge import Course
 from app.knowledge import graph, ingestion, retrieval
 from app.learning import ports
-from app.learning.http import UPLOAD_LIMIT, api_error, current_user_id, dependency_unavailable, limited, not_found
+from app.core.ratelimit import rate_limited_user_id
+from app.learning.http import api_error, current_user_id, dependency_unavailable, not_found
 
 router = APIRouter(prefix="/api/v1", tags=["knowledge"])
 
@@ -51,7 +52,7 @@ class ConceptDetail(ConceptOut):
 @router.post("/documents", response_model=DocumentOut, status_code=status.HTTP_202_ACCEPTED,
              responses={200: {"model": DocumentOut, "description": "Duplicate: the existing document"}})
 async def upload_document(background: BackgroundTasks, file: UploadFile, course_id: str = Form(...),
-                          user_id: UUID = Depends(limited(UPLOAD_LIMIT)), db: Session = Depends(get_db)):
+                          user_id: UUID = Depends(rate_limited_user_id("uploads")), db: Session = Depends(get_db)):
     limit = get_settings().max_upload_mb * 1024 * 1024
     data = await file.read(limit + 1)  # never read more than the limit + 1 byte
     try:

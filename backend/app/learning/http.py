@@ -2,36 +2,26 @@
 """
 HTTP helpers shared by B's routers (knowledge/api.py, learning/api.py).
 
-Auth seam (D-031 #11): uses A's `app.core.auth.get_current_user` (A-012) when it exists.
-Until then `get_current_user` below is FAIL-CLOSED (always 401), so B's v1 endpoints cannot be
-used without authentication by accident; tests override it via app.dependency_overrides.
-Identity always comes from the dependency; no request ever carries user_id.
+Auth: A's `app.core.auth.get_current_user` (A-012, D-041) is the one implementation; the interim
+fail-closed fallback was removed at the merge (INTEGRATION_PLAN §3). Tests override it via
+app.dependency_overrides. Identity always comes from the verified token; no request carries user_id.
 
 Errors use the v1 envelope codes (API_CONTRACTS §1.1) in `detail`; A's error handler (A, core/
 errors.py) can lift them into the top-level envelope without changing B's routes.
 
-Rate limiting: A's `app.core.ratelimit` when it exists; until then a small in-process
-per-user sliding window (single Render instance; resets on restart; documented limitation).
+Rate limiting: B's routes use A's `app.core.ratelimit.rate_limited_user_id(bucket)` directly
+(buckets "uploads", "submissions", "practice"; D-043). B's interim limiter was deleted at the merge.
 """
 from __future__ import annotations
 
-import threading
-import time
-from collections import defaultdict, deque
 from typing import Any, NoReturn
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException
 
 from app.contracts.common import LLMError
 
-try:  # A-012
-    from app.core.auth import get_current_user  # type: ignore
-except ImportError:  # until A's auth merges: fail closed
-    def get_current_user() -> Any:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail={"code": "unauthenticated", "message": "Authentication required"},
-                            headers={"WWW-Authenticate": "Bearer"})
+from app.core.auth import get_current_user  # noqa: F401  (re-exported: B's routes and test overrides)
 
 
 def _user_id_of(user: Any) -> UUID:
@@ -64,38 +54,3 @@ def raise_llm_error(e: LLMError) -> NoReturn:
 
 def dependency_unavailable(what: str) -> NoReturn:
     api_error(503, "dependency_unavailable", f"{what} is unavailable; try again later")
-
-
-class SlidingWindowLimiter:
-    def __init__(self, limit: int, window_s: float):
-        self.limit, self.window_s = limit, window_s
-        self._hits: dict[Any, deque] = defaultdict(deque)
-        self._lock = threading.Lock()
-
-    def check(self, key: Any, now: float | None = None) -> None:
-        now = time.monotonic() if now is None else now
-        with self._lock:
-            q = self._hits[key]
-            while q and now - q[0] >= self.window_s:
-                q.popleft()
-            if len(q) >= self.limit:
-                retry = max(1, int(self.window_s - (now - q[0])) + 1)
-                api_error(429, "rate_limited", "Too many requests; try again later", {"Retry-After": str(retry)})
-            q.append(now)
-
-    def reset(self) -> None:
-        with self._lock:
-            self._hits.clear()
-
-
-# API_CONTRACTS §1.1: learn and submissions 20 per 10 min, uploads 10 per day
-SUBMIT_LIMIT = SlidingWindowLimiter(20, 600)
-GENERATE_LIMIT = SlidingWindowLimiter(20, 600)
-UPLOAD_LIMIT = SlidingWindowLimiter(10, 86400)
-
-
-def limited(limiter: SlidingWindowLimiter):
-    def dep(user_id: UUID = Depends(current_user_id)) -> UUID:
-        limiter.check(user_id)
-        return user_id
-    return dep

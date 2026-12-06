@@ -18,9 +18,8 @@ MIS = "llm.sdpa.scaling_for_efficiency"
 
 @pytest.fixture
 def db(llm_db, b_pending_schema):
-    from sqlalchemy import text
-    # test-only stand-in row for the FK to A's misconceptions table (b_pending_schema)
-    llm_db.execute(text("INSERT INTO misconceptions (id) VALUES (:id) ON CONFLICT DO NOTHING"), {"id": MIS})
+    from tests.conftest import seed_misconception
+    seed_misconception(llm_db, MIS)  # FK target in A's misconceptions table (rolled back after the test)
     return llm_db
 
 

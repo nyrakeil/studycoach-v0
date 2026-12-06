@@ -38,7 +38,7 @@ VARIANT = variants.configure(VARIANT_NAME)  # env first: settings are read lazil
 
 def _status_kb(field: str) -> int | None:
     try:
-        for line in Path("/proc/self/status").read_text().splitlines():
+        for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
             if line.startswith(field + ":"):
                 return int(line.split()[1])
     except OSError:
@@ -48,7 +48,7 @@ def _status_kb(field: str) -> int | None:
 
 def _read_int(path: str) -> int | None:
     try:
-        raw = Path(path).read_text().strip()
+        raw = Path(path).read_text(encoding="utf-8").strip()
         return None if raw == "max" else int(raw)
     except (OSError, ValueError):
         return None
@@ -129,7 +129,7 @@ def bench_reset() -> dict:
     """Reset the peak trackers: VmHWM via clear_refs (Linux >= 4.0) and the sampler."""
     ok = True
     try:
-        Path("/proc/self/clear_refs").write_text("5")
+        Path("/proc/self/clear_refs").write_text("5", encoding="utf-8")
     except OSError:
         ok = False
     SAMPLER.reset()

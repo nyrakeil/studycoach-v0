@@ -21,8 +21,9 @@ from app.database import get_db
 from app.db.models_knowledge import Course
 from app.knowledge import retrieval
 from app.learning import assessment, grading, practice
+from app.core.ratelimit import rate_limited_user_id
 from app.learning.http import (
-    GENERATE_LIMIT, SUBMIT_LIMIT, api_error, current_user_id, dependency_unavailable, limited, not_found,
+    api_error, current_user_id, dependency_unavailable, not_found,
     raise_llm_error,
 )
 
@@ -38,7 +39,7 @@ def get_assessment(assessment_id: UUID, user_id: UUID = Depends(current_user_id)
 
 
 @router.post("/assessments/{assessment_id}/submissions", response_model=SubmissionResult)
-def submit(assessment_id: UUID, req: SubmissionRequest, user_id: UUID = Depends(limited(SUBMIT_LIMIT)),
+def submit(assessment_id: UUID, req: SubmissionRequest, user_id: UUID = Depends(rate_limited_user_id("submissions")),
            db: Session = Depends(get_db)):
     try:
         return grading.submit(db, user_id=user_id, assessment_id=assessment_id, answer=req.answer,
@@ -52,7 +53,7 @@ def submit(assessment_id: UUID, req: SubmissionRequest, user_id: UUID = Depends(
 
 
 @router.get("/practice/next", response_model=practice.PracticeNext)
-def practice_next(course_id: str = Query(min_length=1, max_length=64), user_id: UUID = Depends(limited(GENERATE_LIMIT)),
+def practice_next(course_id: str = Query(min_length=1, max_length=64), user_id: UUID = Depends(rate_limited_user_id("practice")),
                   db: Session = Depends(get_db)):
     if db.get(Course, course_id) is None:
         not_found("Course")

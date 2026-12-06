@@ -98,3 +98,11 @@ def gold_label(item: dict) -> str | None:
         return item["gold"]
     labels = set(item["labels"].values())
     return labels.pop() if len(labels) == 1 else None
+
+# ---- A section (secondary owner; INTEGRATION_PLAN §6.2, D-037/D-048) ---------------------------
+# A's dataset kinds (diagnosis, recurrence, policy) are validated like B's: required fields per item,
+# dev/test split, unique ids, and draft datasets refused on `test` by the harness.
+from eval import runners_a as _runners_a  # noqa: E402
+
+REQUIRED.update(_runners_a.A_REQUIRED)
+# ---- end A section --------------------------------------------------------------------------------
