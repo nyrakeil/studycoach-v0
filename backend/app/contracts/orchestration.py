@@ -41,7 +41,7 @@ class LearnRequest(ContractModel):
     course_id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     student_answer: Optional[str] = Field(default=None, max_length=MAX_ANSWER_CHARS)
-    request_id: Optional[UUID] = None  # client-generated; repeats return the stored response
+    # Idempotency is the Idempotency-Key header (D-047), not a body field: the body is hashed.
 
 
 class GroundingInfo(ContractModel):

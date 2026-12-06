@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.api.v1.me import router as v1_me_router
 from app.api.v1.traces import router as v1_traces_router
 from app.api.v1.profile import router as v1_profile_router
+from app.api.v1.learn import router as v1_learn_router
 from app.config import get_settings
 from app.core.config_check import check_production_config
 from app.core.cors import add_cors
@@ -39,6 +40,7 @@ app.include_router(me_router)
 app.include_router(v1_me_router)
 app.include_router(v1_traces_router)
 app.include_router(v1_profile_router)
+app.include_router(v1_learn_router)
 
 # --- learning engine routers (B) ---
 from app.knowledge.api import router as knowledge_router  # noqa: E402

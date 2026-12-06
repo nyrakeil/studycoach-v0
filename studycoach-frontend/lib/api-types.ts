@@ -125,6 +125,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Learn */
+        post: operations["learn_api_v1_learn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -465,6 +482,27 @@ export interface components {
              */
             file: string;
         };
+        /** CitationOut */
+        CitationOut: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Filename */
+            filename: string;
+            /** Page End */
+            page_end: number;
+            /** Page Start */
+            page_start: number;
+            /** Quote */
+            quote?: string | null;
+        };
         /** ConceptDetail */
         ConceptDetail: {
             /** Concept Id */
@@ -558,6 +596,19 @@ export interface components {
             /** Root Cause */
             root_cause: string;
         };
+        /** DiagnosisOut */
+        DiagnosisOut: {
+            /** Concept Id */
+            concept_id?: string | null;
+            /** Confidence */
+            confidence?: number | null;
+            /** Misconception Id */
+            misconception_id?: string | null;
+            /** Rationale */
+            rationale?: string | null;
+            /** Status */
+            status?: ("confirmed" | "low_confidence" | "unclassified" | "no_error") | null;
+        };
         /** DocumentOut */
         DocumentOut: {
             /**
@@ -594,10 +645,93 @@ export interface components {
              */
             status: "processing" | "ready" | "failed";
         };
+        /** ExplanationOut */
+        ExplanationOut: {
+            /**
+             * Citations
+             * @default []
+             */
+            citations: components["schemas"]["CitationOut"][];
+            /** Text */
+            text: string;
+        };
+        /** GroundingInfo */
+        GroundingInfo: {
+            /**
+             * Chunk Count
+             * @default 0
+             */
+            chunk_count: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "grounded" | "partially_grounded" | "ungrounded";
+            /** Top Score */
+            top_score?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Intervention */
+        Intervention: {
+            /** Reason */
+            reason: string;
+            /** Target Concept Id */
+            target_concept_id?: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "explain_and_check" | "targeted_contrast" | "prerequisite_remediation" | "advance" | "clarify" | "general_feedback" | "ungrounded" | "error";
+        };
+        /** LearnRequest */
+        LearnRequest: {
+            /** Course Id */
+            course_id: string;
+            /** Question */
+            question: string;
+            /** Student Answer */
+            student_answer?: string | null;
+        };
+        /**
+         * LearnResponse
+         * @description 200 body. status=failed is never a 200: it is a 502/503 error envelope.
+         */
+        LearnResponse: {
+            assessment?: components["schemas"]["AssessmentPublic"] | null;
+            diagnosis: components["schemas"]["DiagnosisOut"];
+            explanation?: components["schemas"]["ExplanationOut"] | null;
+            grounding: components["schemas"]["GroundingInfo"];
+            intervention: components["schemas"]["Intervention"];
+            learner_context: components["schemas"]["LearnerContext"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "completed" | "ungrounded" | "clarify";
+            /**
+             * Trace Id
+             * Format: uuid
+             */
+            trace_id: string;
+        };
+        /** LearnerContext */
+        LearnerContext: {
+            /** Concept Mastery */
+            concept_mastery?: number | null;
+            /**
+             * Misconception Count
+             * @default 0
+             */
+            misconception_count: number;
+            /**
+             * Weak Prerequisites
+             * @default []
+             */
+            weak_prerequisites: string[];
         };
         /** MasteryChange */
         MasteryChange: {
@@ -825,6 +959,12 @@ export interface components {
             created_at: string;
             /** Diagnosis Status */
             diagnosis_status?: string | null;
+            /** Misconception Id */
+            misconception_id?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Trace Id */
+            trace_id?: string | null;
         };
         /** Recommendation */
         Recommendation: {
@@ -1279,6 +1419,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learn_api_v1_learn_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearnRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

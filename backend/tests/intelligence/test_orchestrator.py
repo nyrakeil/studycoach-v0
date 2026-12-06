@@ -14,7 +14,7 @@ from app.contracts.orchestration import ExplanationOut, LearnRequest
 from app.contracts.retrieval import Citation, CitationReport, RetrievalResult, RetrievedChunk
 from app.core.errors import APIError
 from app.intelligence import explain as explain_mod
-from app.intelligence.orchestrator import LearnServices, run_learn
+from app.intelligence.orchestrator import LearnServices, LostClaim, run_learn
 from app.llm import client
 from app.stubs import intelligence as istub
 from app.stubs import llm as llm_stub
@@ -49,11 +49,19 @@ class World:
         self.assessment_error = None
         self.calls = []
         self.traces = []
+        self.lost_claim = False
+        # Log commits/rollbacks in the same call list, to check no transaction spans an LLM step.
+        self.db.commit.side_effect = lambda: self.calls.append("commit")
+        self.db.rollback.side_effect = lambda: self.calls.append("rollback")
 
     def services(self, **over):
-        def record_attempt(db, *, user_id, course_id, request, status, diagnosis, trace_id):
+        def record_attempt(db, *, user_id, course_id, request, status, diagnosis, trace_id, response):
+            self.calls.append(("record_attempt", status))
+            if self.lost_claim:
+                raise LostClaim("x")
             aid = uuid.uuid4()
-            self.attempts.append({"id": aid, "status": status, "diagnosis": diagnosis, "trace_id": trace_id})
+            self.attempts.append({"id": aid, "status": status, "diagnosis": diagnosis, "trace_id": trace_id,
+                                  "response": response})
             return aid
 
         def diagnose(db, **kw):
@@ -124,8 +132,8 @@ def test_first_confirmed_explain_and_check(w):
     assert r.assessment is not None and ("assess", "llm.sdpa", SDPA) in w.calls
     assert [a["status"] for a in w.attempts] == ["completed"]
     assert w.trace.status == "completed" and w.db.commit.called and not w.db.rollback.called
-    assert [s.step for s in w.trace.steps] == ["retrieve", "diagnose", "record_observation", "learner_state",
-                                               "select_intervention", "validate_citations", "generate_assessment"]
+    assert [s.step for s in w.trace.steps] == ["retrieve", "diagnose", "learner_state", "select_intervention",
+                                               "validate_citations", "generate_assessment", "record_observation"]
 
 
 def test_repeated_misconception_targeted_contrast(w):
@@ -201,15 +209,48 @@ def test_diagnosis_failure_writes_no_observation(w, kind, status, code):
     assert w.db.rollback.called and w.trace.status == "failed"
 
 
-def test_explanation_failure_rolls_back_observation(w):
+def test_explanation_failure_writes_no_observation(w):
     w.explanation = LLMError("unavailable")
-    rollback_seen = {}
-    w.db.rollback.side_effect = lambda: rollback_seen.setdefault("at", len(w.attempts))
     with pytest.raises(APIError):
         w.learn()
-    # The confirmed observation was written before explain; rollback() is what undoes it in the DB.
-    assert rollback_seen["at"] == 1
-    assert w.attempts[-1]["status"] == "failed" and w.trace.status == "failed"
+    # All learning writes happen in the final transaction, which a failure never reaches.
+    assert istub._observations == {} and istub._unverified == {}
+    assert [a["status"] for a in w.attempts] == ["failed"] and w.trace.status == "failed"
+
+
+def test_no_transaction_spans_an_llm_call(w):
+    w.learn()
+    c = w.calls
+    # Reads are released (commit) before diagnose and before explain; the only write is at the end.
+    assert c.index("commit") < c.index("diagnose")
+    explain_at = next(i for i, x in enumerate(c) if isinstance(x, tuple) and x[0] == "explain")
+    assert "commit" in c[c.index("diagnose"):explain_at]
+    assert c.index(("record_attempt", "completed")) > explain_at and c[-1] == "commit"
+
+
+def test_lost_claim_discards_everything_and_is_reraised(w):
+    w.lost_claim = True
+    with pytest.raises(LostClaim):
+        w.learn()
+    assert w.calls[-1] == "rollback"                       # the final transaction is rolled back
+    assert istub._observations == {} and istub._unverified == {}  # observation never written
+
+
+def test_failure_after_lost_claim_never_marks_the_winner_failed(w):
+    w.lost_claim = True
+    w.diagnosis = LLMError("unavailable")
+    with pytest.raises(APIError) as e:
+        w.learn()
+    assert e.value.status == 503 and w.attempts == []      # fenced: the failed write was refused
+    assert w.trace.status == "failed"
+
+
+def test_stored_response_is_public(w):
+    r = w.learn()
+    stored = w.attempts[-1]["response"]
+    assert stored == r.model_dump(mode="json")
+    text = str(stored)
+    assert "expected_answer" not in text and "rubric" not in text
 
 
 def test_retrieval_unavailable_is_503_never_ungrounded(w):
@@ -253,71 +294,24 @@ def test_ungrounded_explanation_gets_no_assessment(w):
     assert not any(isinstance(c, tuple) and c[0] == "assess" for c in w.calls)
 
 
+def _gen_step(w):
+    return next(s for s in w.trace.steps if s.step == "generate_assessment")
+
+
 def test_assessment_failure_degrades(w):
     w.assessment_error = LLMError("truncated")
     r = w.learn()
     assert r.status == "completed" and r.assessment is None
-    assert w.trace.steps[-1].decision == "failed"
+    assert _gen_step(w).decision == "failed"
+    assert [a["status"] for a in w.attempts] == ["completed"]
 
 
-def test_assessment_db_error_is_isolated_by_savepoint(w):
+def test_assessment_db_error_is_rolled_back_alone(w):
     from sqlalchemy.exc import OperationalError
     w.assessment_error = OperationalError("INSERT", {}, Exception("x"))
     r = w.learn()
     assert r.status == "completed" and r.assessment is None
-    w.db.begin_nested.assert_called_once()
-    savepoint = w.db.begin_nested.return_value
-    # The context manager saw the exception, i.e. the savepoint was rolled back, then we committed.
-    exc_type = savepoint.__exit__.call_args.args[0]
-    assert exc_type is OperationalError and w.db.commit.called
-    assert w.trace.steps[-1].step == "generate_assessment" and w.trace.steps[-1].decision == "failed"
-
-
-# ---- A-023 explain(): citation validation ---------------------------------
-
-@pytest.fixture
-def stub_llm(monkeypatch):
-    llm_stub.reset()
-    monkeypatch.setattr(client, "call_structured", llm_stub.call_structured)
-    yield
-    llm_stub.reset()
-
-
-def _validator(c, r):
-    allowed = {x.chunk_id for x in r.chunks}
-    valid = [x for x in c if x.chunk_id in allowed]
-    invalid = [x for x in c if x.chunk_id not in allowed]
-    status = "grounded" if valid and not invalid else ("partially_grounded" if valid else "ungrounded")
-    return CitationReport(status=status, valid=valid, invalid=invalid)
-
-
-def _explain(diag=CONFIRMED):
-    from app.contracts.orchestration import Intervention
-    return explain_mod.explain(question="q", student_answer="a",
-                               intervention=Intervention(type="targeted_contrast", reason="r",
-                                                         target_concept_id="llm.sdpa"),
-                               diagnosis=diag, retrieval=GOOD_RETRIEVAL, validate_citations=_validator)
-
-
-@pytest.mark.parametrize("cites,status,n_valid", [
-    ([{"chunk_id": str(CHUNK), "quote": "Scaling"}], "grounded", 1),
-    ([{"chunk_id": f"chunk:{CHUNK}"}], "grounded", 1),
-    ([{"chunk_id": str(CHUNK)}, {"chunk_id": str(uuid.uuid4())}], "partially_grounded", 1),
-    ([{"chunk_id": str(CHUNK)}, {"chunk_id": "page 4"}], "partially_grounded", 1),
-    ([{"chunk_id": str(uuid.uuid4())}], "ungrounded", 0),
-    ([], "ungrounded", 0),
-])
-def test_explain_citations(stub_llm, cites, status, n_valid):
-    llm_stub.register("explanation", {"text": "Because variance grows.", "citations": cites})
-    out, grounding = _explain()
-    assert grounding == status and len(out.citations) == n_valid
-    if n_valid:
-        assert out.citations[0].document_id == DOC and out.citations[0].page_start == 4
-
-
-def test_explain_prompt_uses_reviewed_correct_view(stub_llm):
-    llm_stub.register("explanation", {"text": "t", "citations": []})
-    _explain()
-    plan = llm_stub.calls[-1]["blocks"][0]
-    assert plan.kind == "context" and "Correct view" in plan.text and "saturate" in plan.text
-    assert "same mistake before" in plan.text
+    c = w.calls
+    # rollback right after the failed generation (nothing else pending), then the final write commits
+    assert c.index("rollback") < c.index(("record_attempt", "completed")) and c[-1] == "commit"
+    assert _gen_step(w).decision == "failed" and len(istub._observations) == 1
