@@ -361,17 +361,59 @@ def test_missing_label_sheet_is_an_error(tmp_path):
 
 
 def test_b_datasets_load_and_are_drafts():
-    """S-042 drafts: valid, unreviewed, held-out split present, sheets cover the kappa subset blind."""
+    """S-042: Claude-drafted, not human-verified (verification descoped for time); held-out split present."""
     r, q, g = (load(f"eval/datasets/{n}.yaml") for n in ("retrieval", "qa", "assessment_grading"))
     assert {d.review_status for d in (r, q, g)} == {"draft"}
+    assert {d.verification for d in (r, q, g)} == {"Claude-drafted, not human-verified"}
     assert len(r.items) == len(q.items) == len(g.items) == 30
     assert all(d.split("dev") and d.split("test") for d in (r, q, g))
     assert sum(1 for i in q.items if i["in_scope"] is False) == 8
-    sheets = {w: yaml.safe_load(open(f"eval/datasets/labeling/grading_sheet_{w}.yaml", encoding="utf-8"))
-              for w in ("A", "B")}
-    ids = {w: [i["id"] for i in s["items"]] for w, s in sheets.items()}
-    subset = {i["id"] for i in g.items if i["kappa_subset"]}
-    assert set(ids["A"]) == set(ids["B"]) == subset and len(subset) == 15 and ids["A"] != ids["B"]
-    for s in sheets.values():  # blind: no labels, no hints
-        assert all(i["label"] is None for i in s["items"])
-        assert not any(k in i for i in s["items"] for k in ("intended", "target_misconception_id", "gold"))
+    golds = [gold_label(i) for i in g.items]  # drafter's labels only, 10 of each
+    assert {w for i in g.items for w in i["labels"]} == {"draft-ai"}
+    assert sorted(golds.count(v) for v in ("correct", "partially_correct", "incorrect")) == [10, 10, 10]
+
+
+# ---- draft datasets run with every result labelled -------------------------------------------
+
+def test_draft_test_split_runs_with_allow_draft_and_is_labelled_everywhere(tmp_path, capsys):
+    out = tmp_path / "out"
+    ds = grading_ds(tmp_path, "draft")
+    assert harness.main(["--dataset", str(ds), "--configs", "C2", "--split", "test", "--live", "--allow-draft",
+                         "--out-dir", str(out)], call_llm=FakeLLM(grader)) == 0
+    [path] = list(out.glob("*.json"))
+    res = json.loads(path.read_text(encoding="utf-8"))
+    assert res["status"] == "completed" and res["draft"] is True
+    assert res["verification"] == harness.DRAFT_LABEL == "draft, not human-verified"
+    assert res["dataset_verification"] == harness.DRAFT_LABEL  # dataset declares none -> the label
+    assert path.name.endswith("_DRAFT.json") and "[draft, not human-verified]" in capsys.readouterr().out
+    assert res["metrics"]["gold_annotators"] == ["A", "B"]
+
+
+def test_draft_dev_split_is_labelled_and_dataset_verification_is_copied(tmp_path):
+    out = tmp_path / "out"
+    data = yaml.safe_load(grading_ds(tmp_path, "draft").read_text(encoding="utf-8"))
+    data["verification"] = "Claude-drafted, not human-verified"
+    data["items"] = [{**i, "split": "dev"} for i in data["items"]]
+    ds = write(tmp_path, data, "dv.yaml")
+    harness.main(["--dataset", str(ds), "--configs", "C2", "--split", "dev", "--live", "--out-dir", str(out)],
+                 call_llm=FakeLLM(grader))
+    res = results(out)["C2"]
+    assert res["status"] == "completed" and res["verification"] == "draft, not human-verified"
+    assert res["dataset_verification"] == "Claude-drafted, not human-verified"
+
+
+def test_reviewed_results_carry_no_draft_label(tmp_path):
+    out = tmp_path / "out"
+    harness.main(["--dataset", str(grading_ds(tmp_path)), "--configs", "C2", "--split", "test", "--live",
+                  "--out-dir", str(out)], call_llm=FakeLLM(grader))
+    [path] = list(out.glob("*.json"))
+    res = json.loads(path.read_text(encoding="utf-8"))
+    assert res["draft"] is False and "verification" not in res and not path.name.endswith("_DRAFT.json")
+
+
+def test_refused_draft_says_how_to_run_it(tmp_path):
+    out = tmp_path / "out"
+    harness.main(["--dataset", str(grading_ds(tmp_path, "draft")), "--configs", "C2", "--split", "test", "--live",
+                  "--out-dir", str(out)], call_llm=FakeLLM(grader))
+    res = results(out)["C2"]
+    assert res["status"] == "refused" and "--allow-draft" in res["reason"] and res["draft"] is True

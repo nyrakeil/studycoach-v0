@@ -145,6 +145,8 @@ def run_grading(ds: Dataset, items: list[dict], cfg: EvalConfig, ctx: RunContext
                         "llm_vs_gold_kappa": round(metrics.cohens_kappa(gold, pred), 4) if gold else None,
                         "confusion_gold_by_pred": metrics.confusion(gold, pred),
                         "needs_adjudication": sum(1 for r in records if r["gold"] is None),
+                        # who the gold labels come from ("draft-ai" = Claude-drafted, not human labels)
+                        "gold_annotators": sorted({w for it in items for w in it["labels"]}),
                         "latency": _latency(lat),
                         "failure_rate": metrics.rate([r["error"] is not None for r in records])}}
 

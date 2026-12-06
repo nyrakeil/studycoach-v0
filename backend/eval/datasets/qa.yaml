@@ -1,5 +1,5 @@
 # Owner: B (S-042). DRAFT: questions, reference answers and gold pages drafted by Claude Code from the
-# PDF text; a human must check every item (answer and gold page) before review_status becomes "reviewed".
+# PDF text; NOT human-verified (descoped for time). Results from it are labelled "draft, not human-verified".
 # Reference answers paraphrase the course material; they are not quotes. Out-of-scope items are not covered
 # by any listed PDF (checked by text search); the system should abstain on them.
 # Metrics (BLUEPRINT §11): answer correctness (LLM judge vs reference_answer, human spot check),
@@ -7,7 +7,8 @@
 dataset: qa
 course_id: llm
 version: 1
-review_status: draft          # unreviewed
+review_status: draft          # Claude-drafted, not human-verified
+verification: "Claude-drafted, not human-verified"   # human gold-page check and blind labelling descoped for time (TASK_BOARD B-004, S-043)
 documents:                    # doc_key -> README manifest row (filename + sha256); PDFs stay in eval/private/pdfs
   - {doc_key: attention, filename: attention.pdf, sha256: "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697"}
   - {doc_key: slp3_ch2, filename: slp3_ch2.pdf, sha256: "f50f7fb905c01813c6b3bf688418dc60a2be8d904de604f298e43b9e27cbe931"}

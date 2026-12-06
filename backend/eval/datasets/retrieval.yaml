@@ -1,12 +1,13 @@
-# Owner: B (B-004, S-042). DRAFT: questions and gold pages drafted by Claude Code from the PDF text;
-# a human must check every gold page against the PDF before review_status becomes "reviewed".
+# Owner: B (B-004, S-042). DRAFT: questions and gold pages drafted by Claude Code from the PDF text and
+# NOT human-verified (the check was descoped for time). Results from it are labelled "draft, not human-verified".
 # Gold pages are physical PDF pages (1 = first page of the file), as pypdf and ingestion count them.
 # Metrics (BLUEPRINT §11): hit@k (k=1,3,5), MRR, latency. A chunk is a hit when it is from a gold
 # document and its [page_start, page_end] overlaps a gold page.
 dataset: retrieval
 course_id: llm
 version: 1
-review_status: draft          # unreviewed: gold pages are suggestions
+review_status: draft          # Claude-drafted gold pages, not human-verified
+verification: "Claude-drafted, not human-verified"   # human gold-page check and blind labelling descoped for time (TASK_BOARD B-004, S-043)
 documents:                    # doc_key -> README manifest row (filename + sha256); PDFs stay in eval/private/pdfs
   - {doc_key: attention, filename: attention.pdf, sha256: "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697"}
   - {doc_key: slp3_ch2, filename: slp3_ch2.pdf, sha256: "f50f7fb905c01813c6b3bf688418dc60a2be8d904de604f298e43b9e27cbe931"}

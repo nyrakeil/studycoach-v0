@@ -41,6 +41,7 @@ class Dataset:
     sha256: str
     path: str
     documents: list[dict[str, Any]] = field(default_factory=list)
+    verification: str = ""  # free text, e.g. "Claude-drafted, not human-verified"; copied into results
 
     def split(self, name: str) -> list[dict[str, Any]]:
         return [i for i in self.items if i["split"] == name]
@@ -98,7 +99,8 @@ def load(path: str | Path) -> Dataset:
         _check_item(kind, item, doc_keys, draft)
     return Dataset(kind=kind, course_id=data.get("course_id", "llm"),
                    review_status=data.get("review_status", "draft"), items=items,
-                   sha256=hashlib.sha256(raw).hexdigest(), path=str(p), documents=docs)
+                   sha256=hashlib.sha256(raw).hexdigest(), path=str(p), documents=docs,
+                   verification=str(data.get("verification") or ""))
 
 
 def _merge_label_sheet(path: Path, items: list[dict]) -> None:

@@ -6,8 +6,10 @@ Evaluation harness (S-040; BLUEPRINT §11). One command, one results file per co
         --user-id <eval account uuid> --live
 
 Rules enforced here:
-- `--split test` refuses a dataset whose review_status is draft (use --allow-draft only for dry runs;
-  the result is then marked draft and must not be reported).
+- `--split test` refuses a dataset whose review_status is not "reviewed" unless `--allow-draft` is given.
+  Every result of such a dataset (any split) is labelled DRAFT_LABEL ("draft, not human-verified") in the
+  JSON (`draft`, `verification`, `dataset_verification`), in the file name (`_DRAFT` suffix) and on the
+  console, and must be reported with that label (B's datasets: human verification descoped for time).
 - Without `--live` no LLM is called: runners that need one are skipped and say so. Live calls are
   for explicit evaluation only (CLAUDE.md); token usage is captured from the shared LLM service log.
 - Results are written by the harness only (eval/results/), with the git commit, model, dataset
@@ -73,6 +75,9 @@ def model_id() -> str:
     return mid()
 
 
+DRAFT_LABEL = "draft, not human-verified"
+
+
 def run_one(ds: Dataset, cfg: EvalConfig, split: str, ctx: runners.RunContext, *, live: bool,
             allow_draft: bool) -> dict[str, Any]:
     items = ds.split(split)
@@ -83,6 +88,9 @@ def run_one(ds: Dataset, cfg: EvalConfig, split: str, ctx: runners.RunContext, *
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "draft": ds.review_status != "reviewed",
     }
+    if base["draft"]:
+        base["verification"] = DRAFT_LABEL
+        base["dataset_verification"] = ds.verification or DRAFT_LABEL
     runner = runners.get_runner(ds.kind, cfg.name)
     if runner is None:
         return {**base, "status": "not_available",
@@ -91,7 +99,9 @@ def run_one(ds: Dataset, cfg: EvalConfig, split: str, ctx: runners.RunContext, *
     if not items:
         return {**base, "status": "skipped", "reason": f"no {split} items"}
     if split == "test" and ds.review_status != "reviewed" and not allow_draft:
-        return {**base, "status": "refused", "reason": "test split of a dataset that is not reviewed"}
+        return {**base, "status": "refused",
+                "reason": f"test split of a dataset that is not reviewed: rerun with --allow-draft (results are "
+                          f"labelled '{DRAFT_LABEL}')"}
     if ds.kind in NEEDS_LLM and not live:
         return {**base, "status": "skipped", "reason": "needs live LLM calls: rerun with --live"}
     counter = TokenCounter()
@@ -111,7 +121,8 @@ def run_one(ds: Dataset, cfg: EvalConfig, split: str, ctx: runners.RunContext, *
 def write_result(result: dict, out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = result["created_at"].replace(":", "").replace("-", "")
-    name = f"{result['dataset']}_{result['config']['name']}_{result['split']}_{stamp}.json"
+    suffix = "_DRAFT" if result.get("draft") else ""
+    name = f"{result['dataset']}_{result['config']['name']}_{result['split']}_{stamp}{suffix}.json"
     path = out_dir / name
     path.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     return path
@@ -125,7 +136,8 @@ def main(argv: Optional[list[str]] = None, *, session_factory=None, call_llm=Non
     ap.add_argument("--user-id", type=UUID, help="eval account owning the ingested course PDFs")
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--live", action="store_true", help="allow real LLM calls")
-    ap.add_argument("--allow-draft", action="store_true")
+    ap.add_argument("--allow-draft", action="store_true",
+                    help=f"run the test split of an unreviewed dataset; results are labelled '{DRAFT_LABEL}'")
     ap.add_argument("--out-dir", default=str(RESULTS_DIR))
     a = ap.parse_args(argv)
 
@@ -151,7 +163,8 @@ def main(argv: Optional[list[str]] = None, *, session_factory=None, call_llm=Non
         for cfg in cfgs:
             res = run_one(ds, cfg, a.split, ctx, live=a.live, allow_draft=a.allow_draft)
             path = write_result(res, Path(a.out_dir))
-            print(f"{cfg.name}: {res['status']} -> {path}")
+            tag = f" [{DRAFT_LABEL}]" if res.get("draft") else ""
+            print(f"{cfg.name}: {res['status']}{tag} -> {path}")
     finally:
         if db is not None:
             db.close()

@@ -548,3 +548,4 @@ A complete working system takes priority over everything here.
 | Prompt injection | Manipulated output | Layered mitigations. Documented as not complete |
 | Evaluation sets are small and self-authored | Weak statistical claims | About 30 items per set, independent double annotation with κ, held-out split, n and CIs reported; results presented as indicative |
 | Merge conflicts in shared files | Integration delays | Ownership map, append-only shared sections, daily merge from `develop` |
+| B's evaluation sets (retrieval, grounded QA, grading) are Claude-drafted and not human-verified: gold-page review and blind double annotation with κ (S-043) were descoped for time (B, 2026-12-06) | Gold pages and grading labels may be wrong; grading accuracy measures agreement with Claude-drafted labels, not human judgement | Results are labelled "draft, not human-verified" by the harness and reported as indicative only |
