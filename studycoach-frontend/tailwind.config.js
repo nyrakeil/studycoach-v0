@@ -18,7 +18,7 @@ module.exports = {
         canvas: "#08080B",
         surface: { 1: "#0E0E13", 2: "#14141B", 3: "#1B1B24" },
         line: { DEFAULT: "rgba(255,255,255,0.07)", strong: "rgba(255,255,255,0.13)" },
-        ink: { DEFAULT: "#EDEDF2", 2: "#A3A3B2", 3: "#71717F" },
+        ink: { DEFAULT: "#EDEDF2", 2: "#B6B6C4", 3: "#8D8D9B" },
         coach: { DEFAULT: "#8B5CF6", hi: "#A78BFA", soft: "rgba(139,92,246,0.13)", line: "rgba(139,92,246,0.35)" },
         evidence: { DEFAULT: "#5CC8D7", soft: "rgba(92,200,215,0.10)", line: "rgba(92,200,215,0.30)" },
         flag: { DEFAULT: "#E0A84A", soft: "rgba(224,168,74,0.10)", line: "rgba(224,168,74,0.30)" },
