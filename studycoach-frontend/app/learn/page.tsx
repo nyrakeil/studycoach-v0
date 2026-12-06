@@ -101,7 +101,8 @@ function groupCitations(cs: Citation[]) {
 }
 
 /** Mastery after a graded check answer. B's rule: an estimate needs 3 graded answers on the concept;
- *  "mastered" also needs 2+ different questions. Below that the BKT value is shown as provisional only. */
+ *  "mastered" also needs 2+ different questions. Below that no percentage is shown to the student, only the
+ *  graded-answer count toward the minimum (the stored BKT value stays in the API and the Inspector). */
 function MasteryUpdate({ m, conceptName }: { m: SubmissionResult["mastery"]; conceptName: string }) {
   const established = m.state !== "insufficient_evidence";
   return (
@@ -124,8 +125,10 @@ function MasteryUpdate({ m, conceptName }: { m: SubmissionResult["mastery"]; con
         </>
       )}
       <p className="mt-2 text-xs leading-relaxed text-ink-3">
-        {m.n_observations} graded answer{m.n_observations === 1 ? "" : "s"} on this concept so far.
-        {!established && ` An estimate is shown from ${MIN_GRADED} graded answers on. Provisional internal value: ${pct(m.p_before)} → ${pct(m.p_after)}.`}
+        {established
+          ? `${m.n_observations} graded answer${m.n_observations === 1 ? "" : "s"} on this concept so far.`
+          : `${m.n_observations} of ${MIN_GRADED} graded answers on this concept so far.`}
+        {!established && ` An estimate is shown from ${MIN_GRADED} graded answers on.`}
         {" "}Bayesian Knowledge Tracing with uncalibrated parameters.
       </p>
     </div>
