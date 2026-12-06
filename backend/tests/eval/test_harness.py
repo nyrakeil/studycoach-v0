@@ -308,3 +308,70 @@ def test_qa_runner_c0_c1(eval_db, tmp_path):
     assert r["C0"]["metrics"]["citation_valid"] is None
     assert r["C1"]["metrics"]["citation_valid"]["value"] == 1.0
     assert r["C2"]["status"] == "not_available"
+
+
+# ---- blind label sheets, unlabelled drafts (S-043) ------------------------------------------
+
+UNLABELLED = {**GRADING_ITEM, "labels": {}}
+
+
+def test_unlabelled_items_only_while_draft(tmp_path):
+    ds = load(write(tmp_path, {"dataset": "grading", "review_status": "draft", "items": [UNLABELLED]}))
+    assert gold_label(ds.items[0]) is None
+    with pytest.raises(DatasetError, match="empty only while draft"):
+        load(write(tmp_path, {"dataset": "grading", "review_status": "reviewed", "items": [UNLABELLED]}, "r.yaml"))
+
+
+def sheet(tmp_path, who, rows, name=None):
+    return write(tmp_path, {"annotator": who, "items": rows}, name or f"sheet_{who}.yaml").name
+
+
+def test_label_sheets_merge_per_annotator(tmp_path):
+    a = sheet(tmp_path, "A", [{"id": "g1", "answer": "a", "label": "correct"}])
+    b = sheet(tmp_path, "B", [{"id": "g1", "answer": "a", "label": "partially_correct"}, ])
+    ds = load(write(tmp_path, {"dataset": "grading", "label_sheets": [a, b],
+                               "items": [UNLABELLED, {**UNLABELLED, "id": "g2"}]}))
+    assert ds.items[0]["labels"] == {"A": "correct", "B": "partially_correct"} and ds.items[1]["labels"] == {}
+    assert gold_label(ds.items[0]) is None  # disagreement -> needs adjudication
+    assert agreement.agreement(ds.items, "A", "B")["n"] == 1
+
+
+def test_label_sheet_null_labels_are_skipped(tmp_path):
+    s = sheet(tmp_path, "B", [{"id": "g1", "label": None}])
+    ds = load(write(tmp_path, {"dataset": "grading", "label_sheets": [s], "items": [UNLABELLED]}))
+    assert ds.items[0]["labels"] == {}
+
+
+@pytest.mark.parametrize("sheet_data,msg", [
+    ({"items": [{"id": "g1", "label": "correct"}]}, "needs an annotator"),
+    ({"annotator": "B", "items": [{"id": "nope", "label": "correct"}]}, "unknown item"),
+    ({"annotator": "B", "items": [{"id": "g1", "label": "maybe"}]}, "not in"),
+    ({"annotator": "B", "items": [{"id": "g1", "answer": "edited", "label": "correct"}]}, "answer differs"),
+    ({"annotator": "A", "items": [{"id": "g1", "label": "incorrect"}]}, "differently"),
+])
+def test_label_sheet_errors(tmp_path, sheet_data, msg):
+    s = write(tmp_path, sheet_data, "s.yaml").name
+    with pytest.raises(DatasetError, match=msg):
+        load(write(tmp_path, {"dataset": "grading", "label_sheets": [s], "items": [GRADING_ITEM]}))
+
+
+def test_missing_label_sheet_is_an_error(tmp_path):
+    with pytest.raises(DatasetError, match="label sheet"):
+        load(write(tmp_path, {"dataset": "grading", "label_sheets": ["missing.yaml"], "items": [UNLABELLED]}))
+
+
+def test_b_datasets_load_and_are_drafts():
+    """S-042 drafts: valid, unreviewed, held-out split present, sheets cover the kappa subset blind."""
+    r, q, g = (load(f"eval/datasets/{n}.yaml") for n in ("retrieval", "qa", "assessment_grading"))
+    assert {d.review_status for d in (r, q, g)} == {"draft"}
+    assert len(r.items) == len(q.items) == len(g.items) == 30
+    assert all(d.split("dev") and d.split("test") for d in (r, q, g))
+    assert sum(1 for i in q.items if i["in_scope"] is False) == 8
+    sheets = {w: yaml.safe_load(open(f"eval/datasets/labeling/grading_sheet_{w}.yaml", encoding="utf-8"))
+              for w in ("A", "B")}
+    ids = {w: [i["id"] for i in s["items"]] for w, s in sheets.items()}
+    subset = {i["id"] for i in g.items if i["kappa_subset"]}
+    assert set(ids["A"]) == set(ids["B"]) == subset and len(subset) == 15 and ids["A"] != ids["B"]
+    for s in sheets.values():  # blind: no labels, no hints
+        assert all(i["label"] is None for i in s["items"])
+        assert not any(k in i for i in s["items"] for k in ("intended", "target_misconception_id", "gold"))

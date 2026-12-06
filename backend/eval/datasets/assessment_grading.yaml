@@ -1,0 +1,391 @@
+# Owner: B (S-042, S-043). DRAFT: 30 student-style answers written by Claude Code (no real student data),
+# meant to span correct, partially correct and incorrect. The drafter's intended category is NOT stored here
+# (kept out of the repo) so human labelling is blind. Labels come from the blind sheets below: each annotator
+# labels their own sheet without seeing the other's; `python -m eval.agreement` computes kappa on items both
+# labelled; the adjudicated label goes into `gold`. Items unlabelled while draft have no gold and are skipped.
+dataset: grading
+course_id: llm
+version: 1
+review_status: draft          # unreviewed, unlabelled
+label_sheets:                 # relative to this file; one annotator per sheet (S-043 shared subset: 15 items)
+  - labeling/grading_sheet_B.yaml
+  - labeling/grading_sheet_A.yaml
+items:
+  - id: gr-001
+    split: test
+    kind: short_answer
+    question: "How does byte-pair encoding (BPE) build a subword vocabulary?"
+    expected_answer: "It starts from individual characters and repeatedly merges the most frequent adjacent pair of tokens into a new token, for a fixed number of merges. Rare or unseen words are then split into known subword pieces."
+    rubric:
+      - "starts from characters / bytes"
+      - "repeatedly merges the most frequent adjacent pair"
+      - "rare / unseen words split into known subwords"
+    answer: "BPE splits the text on spaces so each word is a token, and words that are not in the vocabulary become an UNK token."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-002
+    split: dev
+    kind: short_answer
+    question: "How is a reward model trained from human preference data?"
+    expected_answer: "On pairs of outputs for the same prompt where one is preferred, a scoring function r(x, o) is trained so the preferred output scores higher (Bradley-Terry: P = sigmoid(r_w - r_l), minimizing -log of it)."
+    rubric:
+      - "trained on pairwise human preferences"
+      - "preferred output gets the higher score (Bradley-Terry / sigmoid of the difference)"
+    answer: "You show the model two responses where people preferred one, and train a scorer so the preferred one gets a higher score: the probability of the preference is the sigmoid of the score difference."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-003
+    split: test
+    kind: short_answer
+    question: "Why is cosine similarity preferred over the raw dot product for comparing word vectors?"
+    expected_answer: "The raw dot product grows with vector length, and frequent words tend to have longer vectors; cosine divides the dot product by both lengths, so it measures only the angle between the vectors."
+    rubric:
+      - "dot product depends on vector length / word frequency"
+      - "cosine normalizes by the two lengths"
+    answer: "The dot product is bigger for longer vectors, and frequent words tend to have longer vectors, so it is biased toward them. Cosine divides by both lengths, so it only measures direction."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-004
+    split: test
+    kind: short_answer
+    question: "What does a lower perplexity on a held-out test set tell you about a language model?"
+    expected_answer: "Perplexity is the inverse probability of the test set normalized by the number of tokens; lower perplexity means the model assigns higher probability to the held-out text. It says nothing directly about factual correctness."
+    rubric:
+      - "inverse probability normalized per token"
+      - "lower = higher probability on held-out text"
+    answer: "Lower perplexity means the model's answers are more factually correct."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-005
+    split: dev
+    kind: short_answer
+    question: "What objective is a transformer language model pretrained with?"
+    expected_answer: "Self-supervised next-token prediction on large amounts of raw text: the cross-entropy (negative log probability) of the true next token, averaged over positions. The labels come from the text itself."
+    rubric:
+      - "predict the next token"
+      - "cross-entropy / negative log-likelihood loss"
+      - "no human labels needed (self-supervised)"
+    answer: "People label millions of sentences with the correct answers, and the model learns from these labels."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-006
+    split: test
+    kind: short_answer
+    question: "Why do n-gram language models need smoothing, and what does add-one smoothing do?"
+    expected_answer: "Maximum-likelihood estimates give unseen n-grams probability zero, so a test sentence containing one gets probability zero and perplexity is undefined. Add-one smoothing adds 1 to every count (and the vocabulary size to the denominator)."
+    rubric:
+      - "unseen n-grams get zero probability under MLE"
+      - "consequence: zero sentence probability / undefined perplexity"
+      - "add-one adds 1 to every count and renormalizes"
+    answer: "With raw counts, any n-gram that never appeared gets probability zero, which makes the whole test sentence probability zero and perplexity undefined. Add-one adds 1 to every count, and V to the denominator, so unseen n-grams get a small probability."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-007
+    split: test
+    kind: short_answer
+    question: "What does multi-head attention add compared with a single attention head?"
+    expected_answer: "Several heads, each with its own learned query/key/value projections, attend in parallel to different representation subspaces or relations; their outputs are concatenated and projected."
+    rubric:
+      - "each head has its own learned projections of the same input"
+      - "heads can capture different relations / subspaces"
+      - "outputs are concatenated and projected"
+    answer: "Each head gets a different part of the input sentence, like head 1 sees the first few words and head 2 the next ones."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-008
+    split: dev
+    kind: short_answer
+    question: "Why does a transformer need positional encodings?"
+    expected_answer: "Self-attention compares all tokens with each other and is insensitive to their order, so position information (sinusoidal or learned position embeddings) must be added to the token embeddings."
+    rubric:
+      - "attention by itself ignores token order"
+      - "position information is added to the input embeddings"
+    answer: "Attention just compares every token with every other token, so if you shuffle the words you get the same result. Adding a position vector to each token embedding tells the model where each token is."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-009
+    split: test
+    kind: short_answer
+    question: "How does the sampling temperature change the next-token distribution?"
+    expected_answer: "The logits are divided by the temperature before the softmax: T < 1 sharpens the distribution toward greedy decoding, T > 1 flattens it toward uniform. The ranking of tokens does not change."
+    rubric:
+      - "logits are divided by T before the softmax"
+      - "low T sharper / more deterministic, high T flatter / more random"
+      - "the most likely token stays the most likely"
+    answer: "A higher temperature makes the output more random and a lower one makes it more deterministic."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-010
+    split: dev
+    kind: short_answer
+    question: "How does retrieval-augmented generation (RAG) answer a question?"
+    expected_answer: "It retrieves the passages most relevant to the question, puts them into the prompt together with the question, and the LLM generates an answer conditioned on them. The model's weights are not changed, and it reduces but does not eliminate hallucination."
+    rubric:
+      - "retrieve relevant passages for the question"
+      - "include them in the prompt"
+      - "no retraining; reduces rather than eliminates hallucination"
+    answer: "It searches your documents for relevant passages and gives them to the model with the question, so the model can no longer hallucinate."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-011
+    split: test
+    kind: short_answer
+    question: "Why does a decoder-only transformer mask future positions in self-attention, and how?"
+    expected_answer: "Each position may attend only to itself and earlier positions: scores for later positions are set to -infinity before the softmax, giving them zero weight. Otherwise, during training on whole sequences, the model could see the token it must predict."
+    rubric:
+      - "future positions get zero weight (-inf before softmax)"
+      - "reason: otherwise next-token prediction would see the answer"
+    answer: "Scores for later positions are set to minus infinity before the softmax, so they get zero weight. Otherwise, when training on whole sequences, the model could just look at the next token it is supposed to predict."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-012
+    split: test
+    kind: short_answer
+    question: "Why does a transformer need positional encodings?"
+    expected_answer: "Self-attention compares all tokens with each other and is insensitive to their order, so position information (sinusoidal or learned position embeddings) must be added to the token embeddings."
+    rubric:
+      - "attention by itself ignores token order"
+      - "position information is added to the input embeddings"
+    answer: "They aren't really needed, because the model reads the tokens in order anyway; they mostly speed up training."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-013
+    split: test
+    kind: short_answer
+    question: "What is instruction tuning?"
+    expected_answer: "Supervised fine-tuning of a pretrained model on instruction-response pairs with the usual next-token objective, so that it learns to follow instructions in general rather than a single task."
+    rubric:
+      - "fine-tunes an already pretrained model"
+      - "on instruction / response pairs"
+      - "goal: follow instructions in general"
+    answer: "It is training the model on a dataset of questions and answers so it gets better at answering questions."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-014
+    split: dev
+    kind: short_answer
+    question: "What is instruction tuning?"
+    expected_answer: "Supervised fine-tuning of a pretrained model on instruction-response pairs with the usual next-token objective, so that it learns to follow instructions in general rather than a single task."
+    rubric:
+      - "fine-tunes an already pretrained model"
+      - "on instruction / response pairs"
+      - "goal: follow instructions in general"
+    answer: "After pretraining, the model is fine-tuned on examples of instructions paired with good responses, with the normal next-token loss, so it learns to follow instructions in general rather than one task."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-015
+    split: dev
+    kind: short_answer
+    question: "Why does a decoder-only transformer mask future positions in self-attention, and how?"
+    expected_answer: "Each position may attend only to itself and earlier positions: scores for later positions are set to -infinity before the softmax, giving them zero weight. Otherwise, during training on whole sequences, the model could see the token it must predict."
+    rubric:
+      - "future positions get zero weight (-inf before softmax)"
+      - "reason: otherwise next-token prediction would see the answer"
+    answer: "The mask hides the future words so the model can't see them."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-016
+    split: dev
+    kind: short_answer
+    question: "Why is QK^T divided by sqrt(d_k) in scaled dot-product attention?"
+    expected_answer: "For large d_k the dot products grow in magnitude (their variance scales with d_k), pushing the softmax into saturated regions with tiny gradients; dividing by sqrt(d_k) keeps the scores at a stable scale."
+    rubric:
+      - "says the dot products / their variance grow with d_k"
+      - "links it to softmax saturation or vanishing gradients"
+    answer: "It makes the matrix multiplication cheaper, because the numbers are smaller."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-017
+    split: dev
+    kind: short_answer
+    question: "How does top-p (nucleus) sampling choose the next token?"
+    expected_answer: "It keeps the smallest set of most-probable tokens whose cumulative probability reaches p, renormalizes, and samples from that set; the number of kept tokens varies with how peaked the distribution is."
+    rubric:
+      - "smallest set whose cumulative probability >= p"
+      - "number of kept tokens varies"
+      - "renormalize and sample from the set"
+    answer: "Top-p keeps the top p tokens, so p = 50 means the 50 most likely tokens."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-018
+    split: dev
+    kind: short_answer
+    question: "Why do n-gram language models need smoothing, and what does add-one smoothing do?"
+    expected_answer: "Maximum-likelihood estimates give unseen n-grams probability zero, so a test sentence containing one gets probability zero and perplexity is undefined. Add-one smoothing adds 1 to every count (and the vocabulary size to the denominator)."
+    rubric:
+      - "unseen n-grams get zero probability under MLE"
+      - "consequence: zero sentence probability / undefined perplexity"
+      - "add-one adds 1 to every count and renormalizes"
+    answer: "Because some word pairs never appear in training, so you add one to every count."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-019
+    split: test
+    kind: short_answer
+    question: "Why is QK^T divided by sqrt(d_k) in scaled dot-product attention?"
+    expected_answer: "For large d_k the dot products grow in magnitude (their variance scales with d_k), pushing the softmax into saturated regions with tiny gradients; dividing by sqrt(d_k) keeps the scores at a stable scale."
+    rubric:
+      - "says the dot products / their variance grow with d_k"
+      - "links it to softmax saturation or vanishing gradients"
+    answer: "When d_k is large the dot products get large, so the softmax becomes almost one-hot and the gradients vanish. Dividing by sqrt(d_k) keeps the scores at a reasonable scale."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-020
+    split: dev
+    kind: short_answer
+    question: "How does the sampling temperature change the next-token distribution?"
+    expected_answer: "The logits are divided by the temperature before the softmax: T < 1 sharpens the distribution toward greedy decoding, T > 1 flattens it toward uniform. The ranking of tokens does not change."
+    rubric:
+      - "logits are divided by T before the softmax"
+      - "low T sharper / more deterministic, high T flatter / more random"
+      - "the most likely token stays the most likely"
+    answer: "The logits are divided by T before the softmax. Below 1 the distribution gets sharper, above 1 it flattens toward uniform, but the order of the tokens stays the same."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-021
+    split: test
+    kind: short_answer
+    question: "What does a lower perplexity on a held-out test set tell you about a language model?"
+    expected_answer: "Perplexity is the inverse probability of the test set normalized by the number of tokens; lower perplexity means the model assigns higher probability to the held-out text. It says nothing directly about factual correctness."
+    rubric:
+      - "inverse probability normalized per token"
+      - "lower = higher probability on held-out text"
+    answer: "Perplexity is one over the probability the model gives the test text, normalized by the number of words. Lower perplexity means the model found the test text less surprising."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-022
+    split: test
+    kind: short_answer
+    question: "What is greedy decoding, and what is its main weakness?"
+    expected_answer: "It picks the highest-probability token at every step. The output is deterministic and tends to be generic and repetitive, and locally best choices do not guarantee the most probable overall sequence."
+    rubric:
+      - "always picks the highest-probability token"
+      - "repetitive / generic / deterministic output"
+      - "does not guarantee the most probable whole sequence"
+    answer: "Greedy decoding is actually the best choice, because picking the best word at each step gives you the most likely sentence overall."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-023
+    split: test
+    kind: short_answer
+    question: "How does byte-pair encoding (BPE) build a subword vocabulary?"
+    expected_answer: "It starts from individual characters and repeatedly merges the most frequent adjacent pair of tokens into a new token, for a fixed number of merges. Rare or unseen words are then split into known subword pieces."
+    rubric:
+      - "starts from characters / bytes"
+      - "repeatedly merges the most frequent adjacent pair"
+      - "rare / unseen words split into known subwords"
+    answer: "It starts with single characters and keeps merging common pairs of characters into bigger tokens."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-024
+    split: test
+    kind: short_answer
+    question: "What is greedy decoding, and what is its main weakness?"
+    expected_answer: "It picks the highest-probability token at every step. The output is deterministic and tends to be generic and repetitive, and locally best choices do not guarantee the most probable overall sequence."
+    rubric:
+      - "always picks the highest-probability token"
+      - "repetitive / generic / deterministic output"
+      - "does not guarantee the most probable whole sequence"
+    answer: "Greedy decoding always chooses the most likely next word, so the text tends to be boring and repetitive."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-025
+    split: test
+    kind: short_answer
+    question: "What objective is a transformer language model pretrained with?"
+    expected_answer: "Self-supervised next-token prediction on large amounts of raw text: the cross-entropy (negative log probability) of the true next token, averaged over positions. The labels come from the text itself."
+    rubric:
+      - "predict the next token"
+      - "cross-entropy / negative log-likelihood loss"
+      - "no human labels needed (self-supervised)"
+    answer: "The model is trained to predict the next word in huge amounts of text."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-026
+    split: test
+    kind: short_answer
+    question: "How does top-p (nucleus) sampling choose the next token?"
+    expected_answer: "It keeps the smallest set of most-probable tokens whose cumulative probability reaches p, renormalizes, and samples from that set; the number of kept tokens varies with how peaked the distribution is."
+    rubric:
+      - "smallest set whose cumulative probability >= p"
+      - "number of kept tokens varies"
+      - "renormalize and sample from the set"
+    answer: "Sort the tokens by probability and keep adding them until their total reaches p, then renormalize and sample from just those. When the model is confident only a few tokens are kept; when it is unsure, many are."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-027
+    split: test
+    kind: short_answer
+    question: "How is a reward model trained from human preference data?"
+    expected_answer: "On pairs of outputs for the same prompt where one is preferred, a scoring function r(x, o) is trained so the preferred output scores higher (Bradley-Terry: P = sigmoid(r_w - r_l), minimizing -log of it)."
+    rubric:
+      - "trained on pairwise human preferences"
+      - "preferred output gets the higher score (Bradley-Terry / sigmoid of the difference)"
+    answer: "Humans rate responses, and the reward model learns to predict which response people like more."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-028
+    split: test
+    kind: short_answer
+    question: "What does multi-head attention add compared with a single attention head?"
+    expected_answer: "Several heads, each with its own learned query/key/value projections, attend in parallel to different representation subspaces or relations; their outputs are concatenated and projected."
+    rubric:
+      - "each head has its own learned projections of the same input"
+      - "heads can capture different relations / subspaces"
+      - "outputs are concatenated and projected"
+    answer: "Each head looks at different things in the sentence, so you get more information overall."
+    kappa_subset: false
+    labels: {}
+    gold: null
+  - id: gr-029
+    split: test
+    kind: short_answer
+    question: "How does retrieval-augmented generation (RAG) answer a question?"
+    expected_answer: "It retrieves the passages most relevant to the question, puts them into the prompt together with the question, and the LLM generates an answer conditioned on them. The model's weights are not changed, and it reduces but does not eliminate hallucination."
+    rubric:
+      - "retrieve relevant passages for the question"
+      - "include them in the prompt"
+      - "no retraining; reduces rather than eliminates hallucination"
+    answer: "RAG retrains the model on your documents so that it memorizes them and can answer questions about them."
+    kappa_subset: true
+    labels: {}
+    gold: null
+  - id: gr-030
+    split: test
+    kind: short_answer
+    question: "Why is cosine similarity preferred over the raw dot product for comparing word vectors?"
+    expected_answer: "The raw dot product grows with vector length, and frequent words tend to have longer vectors; cosine divides the dot product by both lengths, so it measures only the angle between the vectors."
+    rubric:
+      - "dot product depends on vector length / word frequency"
+      - "cosine normalizes by the two lengths"
+    answer: "Cosine is used because it is faster to compute than the dot product."
+    kappa_subset: false
+    labels: {}
+    gold: null

@@ -5,6 +5,11 @@ Dataset loading and validation (BLUEPRINT §11, eval/datasets/README.md).
 Every item needs `id` and `split: dev|test`; ids are unique. `review_status: draft` datasets can
 only be run on `dev` unless allow_draft is set (and then every result is marked draft).
 Item fields are checked per dataset type so a broken file fails before any LLM call.
+
+Grading labels may come from blind label sheets (S-043): the dataset lists `label_sheets:` (paths
+relative to the dataset file), each sheet names one `annotator` and holds `{id, label}` per item, so
+annotators label independently without seeing each other's labels. Unlabelled items are allowed only
+while `review_status: draft`; they have no gold label and are left out of accuracy metrics.
 """
 from __future__ import annotations
 
@@ -41,7 +46,7 @@ class Dataset:
         return [i for i in self.items if i["split"] == name]
 
 
-def _check_item(kind: str, item: dict, doc_keys: set[str]) -> None:
+def _check_item(kind: str, item: dict, doc_keys: set[str], draft: bool = False) -> None:
     iid = item.get("id", "?")
     missing = [f for f in REQUIRED[kind] if item.get(f) in (None, "", [])]
     if missing:
@@ -61,8 +66,8 @@ def _check_item(kind: str, item: dict, doc_keys: set[str]) -> None:
         if not isinstance(item["rubric"], list):
             raise DatasetError(f"{iid}: rubric must be a list")
         labels = item["labels"]
-        if not isinstance(labels, dict) or not labels:
-            raise DatasetError(f"{iid}: labels must map annotator -> verdict")
+        if not isinstance(labels, dict) or (not labels and not draft):
+            raise DatasetError(f"{iid}: labels must map annotator -> verdict (empty only while draft)")
         for who, v in labels.items():
             if v not in VERDICTS:
                 raise DatasetError(f"{iid}: label {who}={v!r} not in {VERDICTS}")
@@ -85,11 +90,44 @@ def load(path: str | Path) -> Dataset:
     ids = [i.get("id") for i in items]
     if len(set(ids)) != len(ids) or None in ids:
         raise DatasetError(f"{p.name}: item ids must be present and unique")
+    if kind == "grading":
+        for sheet in data.get("label_sheets") or []:
+            _merge_label_sheet(p.parent / sheet, items)
+    draft = data.get("review_status", "draft") == "draft"
     for item in items:
-        _check_item(kind, item, doc_keys)
+        _check_item(kind, item, doc_keys, draft)
     return Dataset(kind=kind, course_id=data.get("course_id", "llm"),
                    review_status=data.get("review_status", "draft"), items=items,
                    sha256=hashlib.sha256(raw).hexdigest(), path=str(p), documents=docs)
+
+
+def _merge_label_sheet(path: Path, items: list[dict]) -> None:
+    """Copy one annotator's blind labels into item["labels"]. A sheet whose answer text no longer
+    matches the dataset is refused (the annotator labelled something else)."""
+    try:
+        sheet = yaml.safe_load(path.read_bytes()) or {}
+    except OSError as e:
+        raise DatasetError(f"label sheet {path.name}: {e}") from e
+    who = sheet.get("annotator")
+    if not who or not isinstance(who, str):
+        raise DatasetError(f"label sheet {path.name}: needs an annotator")
+    by_id = {i.get("id"): i for i in items}
+    for row in sheet.get("items") or []:
+        iid, label = row.get("id"), row.get("label")
+        if iid not in by_id:
+            raise DatasetError(f"label sheet {path.name}: unknown item {iid}")
+        item = by_id[iid]
+        if "answer" in row and row["answer"] != item.get("answer"):
+            raise DatasetError(f"label sheet {path.name}: {iid} answer differs from the dataset")
+        if label in (None, ""):
+            continue
+        if label not in VERDICTS:
+            raise DatasetError(f"label sheet {path.name}: {iid} label {label!r} not in {VERDICTS}")
+        # own copy: YAML aliases can make several items share one labels mapping
+        labels = item["labels"] = dict(item.get("labels") or {})
+        if labels.get(who) not in (None, label):
+            raise DatasetError(f"{iid}: {who} labelled both inline and in {path.name}, differently")
+        labels[who] = label
 
 
 def gold_label(item: dict) -> str | None:

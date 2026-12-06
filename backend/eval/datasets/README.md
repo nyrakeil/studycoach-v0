@@ -12,6 +12,10 @@ Owner: B for `retrieval*`, `qa*` and `assessment*` files; A for `diagnosis*`, `r
 - **No course material in git (D-016).** PDFs stay in `eval/private/pdfs/` (gitignored). This file lists
   only their filenames and SHA-256 hashes, so a run can be reproduced with the same files.
 - **Simulated learners are labelled as simulations** wherever results are shown.
+- **Blind grading labels (S-043).** Each annotator labels their own sheet in `labeling/` without seeing the
+  other's; `assessment_grading.yaml` lists the sheets under `label_sheets:` and the loader merges them by id
+  (a sheet whose answer text no longer matches the dataset is refused). Unlabelled items are allowed only
+  while `review_status: draft`. The drafter's intended categories are kept out of the repo.
 
 ## Course documents (manifest)
 
@@ -37,4 +41,5 @@ Rows generated 2026-12-06 (7 PDFs, 180 pages). Gold pages count physical PDF pag
 | `grading.template.yaml` | B | Format for grading items (rubric, answer, independent A/B labels, adjudicated gold) | Template |
 | `retrieval.yaml` | B | 30 questions → gold pages (B-004, S-042); 11 dev / 19 test | **Draft, unreviewed** (AI-drafted; human checks every gold page) |
 | `qa.yaml` | B | 30 grounded-QA questions (8 out of scope) with reference answers and suggested gold pages (S-042); 11 dev / 19 test | **Draft, unreviewed** (AI-drafted; human checks every item) |
-| `assessment_grading.yaml` | B | ~30 student-style answers with human grades (S-042) | Backlog |
+| `assessment_grading.yaml` | B | 30 AI-drafted student-style answers over 15 questions (S-042); 10 dev / 20 test; `kappa_subset: true` on 15 test items | **Draft, unlabelled** |
+| `labeling/grading_sheet_B.yaml`, `labeling/grading_sheet_A.yaml` | B, A | Blind label sheets for the 15-item κ subset (same items, different order), one per annotator | **Waiting for labels** |
