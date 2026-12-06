@@ -19,7 +19,9 @@ DB_URL="postgresql://postgres:bench@${DB}:5432/postgres"
 cleanup() { docker rm -f "$APP" "$DB" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-git archive --format=tar HEAD:backend | docker build -q -f bench/Dockerfile -t "$BASE_IMG" - >/dev/null
+CTX="$(mktemp -d)"; trap 'cleanup; rm -rf "$CTX"' EXIT
+git -C "$(git rev-parse --show-toplevel)" archive --format=tar HEAD:backend | tar -x -C "$CTX"   # tracked files only (run from the repo root: in a subdir git archive keeps only that subtree)
+docker build -q -f "$CTX/bench/Dockerfile" -t "$BASE_IMG" "$CTX" >/dev/null
 docker build -q -f eval/bench/integrated.Dockerfile --build-arg BASE="$BASE_IMG" -t "$IMG" eval/bench >/dev/null
 echo "image: $(docker image inspect -f '{{.Id}}' "$IMG" | cut -c1-19) from HEAD $(git rev-parse --short HEAD)"
 
