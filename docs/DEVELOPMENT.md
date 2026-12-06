@@ -143,3 +143,26 @@ git switch feature/<your-branch>
 git merge origin/develop          # no rebase, no force-push
 cd backend && python -m pytest
 ```
+
+## 9. Local demo (StudyCoach 1.0)
+
+Local only: local Postgres (§4 Option A), Supabase **Auth** for sign-in, your own `ANTHROPIC_API_KEY`. No production data or deployment involved.
+
+1. **Database**: start the §4 Option A container. In `backend/.env`, set `DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/studycoach` plus `SUPABASE_URL`, `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. Leave `ENVIRONMENT` unset.
+2. **Frontend**: in `studycoach-frontend/.env.local`, set `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000` and the project's `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+3. **Run both**: `cd backend && uvicorn main:app --port 8000`, then `cd studycoach-frontend && npm run dev`. Open http://localhost:3000 and sign in. Your user id is under Supabase → Authentication → Users.
+4. **Course material**: put the course PDFs in `backend/eval/private/pdfs/` (gitignored; files listed in `eval/datasets/retrieval.yaml`, e.g. `attention.pdf` = arXiv 1706.03762v7). Then run:
+   ```bash
+   cd backend && python scripts/demo_setup.py --user-id <your-user-id>
+   ```
+   This runs migrations, loads the `llm` taxonomy and ingests the PDFs through the real pipeline. It is idempotent and refuses any non-local `DATABASE_URL` or `ENVIRONMENT=production`. Alternatively, upload PDFs on the **Knowledge** page.
+5. **Central demo** (on the **Learn** page): use a **fresh demo account** so the first and second occurrences really are the first and second. Ask *"Why are the attention scores QK^T divided by sqrt(d_k)?"* and answer *"It is only there to make attention faster to compute."*
+   - **1st** (first occurrence): confirmed misconception "Scaling by √dₖ is for speed" with cited sources, recorded occurrences 1, intervention **Explain and check**. Don't answer the check question yet: a wrong check answer is itself a recorded occurrence.
+   - Click **Answer again** (same text, new request). **2nd** (recurrence, read from persisted memory): occurrences 2, intervention **Targeted contrast**.
+   - Then answer the check question: verdict, feedback and the mastery update. With fewer than 3 graded answers on 2+ questions the page says "Not enough evidence yet" and shows the BKT value only as a provisional internal number.
+   - **Profile**: misconception with its occurrences (Learn answers and wrong check answers), mastery, recent attempts with trace links. **Inspector** (header, or "How the coach decided") shows every step with the technical IDs.
+6. **CLI backup** (no browser): `python scripts/demo_setup.py --user-id <id> --skip-ingest --run-recurrence-demo` runs the same two requests through the real learn path, with live LLM calls. These attempts are **seeded demo history**: the IDs are printed and saved to `eval/private/demo_seed.json`, and the traces carry `request_id=demo-seed`. To start from a clean history, use a fresh demo account or a fresh local DB.
+
+Verified 2026-12-06 on a scratch local DB with `attention.pdf` and fastembed BGE-small: run 1 → `explain_and_check` (count 1), run 2 → `targeted_contrast` (count 2). That took 6 LLM calls, 37,296 input and 2,654 output tokens, and about 43 s including ingestion.
+
+Nothing in the demo is hardcoded: diagnosis and explanation come from the model, while routing, memory and mastery come from the deterministic code. A low-confidence or ungrounded diagnosis is deliberately **not** recorded, so with other wording the first run may not confirm.

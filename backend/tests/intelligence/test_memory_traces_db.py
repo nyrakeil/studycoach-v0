@@ -1,8 +1,8 @@
 # backend/tests/intelligence/test_memory_traces_db.py
 """
 A-017 memory and A-022 traces on a real Postgres (ON CONFLICT semantics need it).
-Skipped without TEST_DATABASE_URL. Tables are created from the ORM models for the
-test only; production tables come from migrations 0003/0006.
+Skipped without TEST_DATABASE_URL. Runs on the migrated schema (0003/0006 are active);
+everything is rolled back at the end.
 """
 import os
 import uuid
@@ -23,22 +23,26 @@ TEMP = "llm.sampling_temperature.increases_accuracy"
 
 
 @pytest.fixture
-def db():
-    from sqlalchemy import create_engine
+def db(pg_engine, b_migrated):
+    """The migrated schema (alembic head), one outer transaction rolled back at the end. The
+    session's commit/rollback act on savepoints, so the tests keep their commit semantics."""
     from sqlalchemy.orm import Session
 
-    from app.database import Base, sqlalchemy_url
-    from app.db import models_memory, models_trace  # noqa: F401
+    from app.knowledge.concepts import load_concepts, read_yaml, taxonomy_path
+    from app.knowledge.taxonomy_loader import sync_taxonomy
 
-    eng = create_engine(sqlalchemy_url(TEST_DB))
-    tables = [Base.metadata.tables[t] for t in ("misconception_observations", "learner_misconception_stats",
-                                                "unverified_observations", "agent_traces", "agent_trace_steps")]
-    Base.metadata.drop_all(eng, tables=tables)
-    Base.metadata.create_all(eng, tables=tables)
-    with Session(eng) as s:
+    conn = pg_engine.connect()
+    outer = conn.begin()
+    with Session(bind=conn, join_transaction_mode="create_savepoint") as seed:  # FK targets of observations
+        sync_taxonomy(seed, load_concepts("llm"), read_yaml(taxonomy_path("llm", "misconceptions")))
+        seed.commit()
+    s = Session(bind=conn, join_transaction_mode="create_savepoint")
+    try:
         yield s
-    Base.metadata.drop_all(eng, tables=tables)
-    eng.dispose()
+    finally:
+        s.close()
+        outer.rollback()
+        conn.close()
 
 
 def confirmed(mid=SDPA, concept="llm.sdpa"):

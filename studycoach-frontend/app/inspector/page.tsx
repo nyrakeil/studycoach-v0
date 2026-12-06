@@ -38,7 +38,7 @@ function errorText(e: unknown, fallback: string): string {
 
 export default function InspectorPage() {
   const [ready, setReady] = useState(false);
-  const [traces, setTraces] = useState<TraceSummary[]>([]);
+  const [traces, setTraces] = useState<TraceSummary[] | null>(null);
   const [selected, setSelected] = useState<TraceDetail | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -49,11 +49,14 @@ export default function InspectorPage() {
       setReady(true);
       try {
         setTraces((await fetchJson<TraceSummary[]>("/api/v1/traces?limit=50")) ?? []);
+        // Deep link from the learn page / profile: /inspector?trace=<id>
+        const linked = new URLSearchParams(window.location.search).get("trace");
+        if (linked) open(linked);
       } catch (e) {
         setErr(errorText(e, "Failed to load traces"));
       }
     })();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = useCallback(async (id: string) => {
     setErr(null);
@@ -87,8 +90,10 @@ export default function InspectorPage() {
 
         <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <Card title="Recent runs">
-            {traces.length === 0 ? (
-              <div className="text-sm text-zinc-500">No runs yet.</div>
+            {traces === null ? (
+              <div className="text-sm text-zinc-400" role="status">{err ? "Could not load runs." : "Loading runs…"}</div>
+            ) : traces.length === 0 ? (
+              <div className="text-sm text-zinc-500">No runs yet. Submit an answer on the Learn page to create one.</div>
             ) : (
               <ul className="space-y-2">
                 {traces.map((t) => (

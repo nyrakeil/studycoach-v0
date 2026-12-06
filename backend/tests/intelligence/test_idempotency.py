@@ -113,7 +113,7 @@ def test_reclaim_failed_once_and_not_fresh_in_progress(session_factory):
     user, key = uuid.uuid4(), uuid.uuid4()
     aid = _claim(session_factory, user, key)
     with session_factory() as db:
-        assert idem.reclaim(db, attempt_id=aid, user_id=user, req_hash=H) is False   # fresh in_progress
+        assert idem.reclaim(db, attempt_id=aid, user_id=user, req_hash=H) is None   # fresh in_progress
         db.execute(text("UPDATE attempts SET status='failed' WHERE id=:i"), {"i": aid}); db.commit()
     results, barrier = [], threading.Barrier(5)
 
@@ -127,11 +127,11 @@ def test_reclaim_failed_once_and_not_fresh_in_progress(session_factory):
         t.start()
     for t in threads:
         t.join()
-    assert results.count(True) == 1
+    assert [r for r in results if r is not None] == [2]
     with session_factory() as db:
         row = db.execute(text("SELECT status, attempt_count FROM attempts WHERE id=:i"), {"i": aid}).first()
         assert tuple(row) == ("in_progress", 2)
-        assert idem.reclaim(db, attempt_id=aid, user_id=uuid.uuid4(), req_hash=H) is False  # other user
+        assert idem.reclaim(db, attempt_id=aid, user_id=uuid.uuid4(), req_hash=H) is None  # other user
 
 
 @needs_db
@@ -142,5 +142,5 @@ def test_reclaim_abandoned_after_lease(session_factory):
     with session_factory() as db:
         db.execute(text("UPDATE attempts SET claimed_at = now() - interval '10 minutes' WHERE id=:i"), {"i": aid})
         db.commit()
-        assert idem.reclaim(db, attempt_id=aid, user_id=user, req_hash=H) is True
-        assert idem.reclaim(db, attempt_id=aid, user_id=user, req_hash="different") is False
+        assert idem.reclaim(db, attempt_id=aid, user_id=user, req_hash=H) == 2
+        assert idem.reclaim(db, attempt_id=aid, user_id=user, req_hash="different") is None

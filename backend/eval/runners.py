@@ -247,3 +247,11 @@ def run_qa_baseline(ds: Dataset, items: list[dict], cfg: EvalConfig, ctx: RunCon
 register_runner("retrieval", ["C1", "C2", "A1", "A2", "A3"], run_retrieval)
 register_runner("grading", ["C2"], run_grading)
 register_runner("qa", ["C0", "C1"], run_qa_baseline)
+
+
+# ---- A section (secondary owner; INTEGRATION_PLAN §6.2) ------------------------------------------
+# A's runners: diagnosis (C2, A1, A3, A4; A2 not comparable), recurrence and policy (all configs).
+from eval import runners_a as _runners_a  # noqa: E402
+
+_runners_a.register(register_runner)
+# ---- end A section --------------------------------------------------------------------------------

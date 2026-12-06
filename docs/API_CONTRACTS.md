@@ -34,7 +34,7 @@ Raise `app.core.errors.APIError(status, code, message)` (or `not_found()`, `unau
 | 401 | `unauthenticated` | Missing, invalid or expired token; wrong `iss` or `aud`; disallowed `alg` |
 | 404 | `not_found` | Missing **or not owned** |
 | 409 | `idempotency_conflict` | Same idempotency key, different payload |
-| 413 | `payload_too_large` | PDF > 20 MB or > 300 pages |
+| 413 | `payload_too_large` | PDF > 20 MB or > 100 pages (`MAX_PDF_PAGES`, D-038) |
 | 415 | `unsupported_media_type` | Not a PDF (magic bytes) |
 | 422 | `validation_error` | Pydantic request validation (`details.errors`) |
 | 429 | `rate_limited` | Per-user limit (learn and submissions 20 per 10 min, uploads 10 per day; `Retry-After` header) or upstream 429 |
@@ -107,18 +107,25 @@ DocumentOut = {
 
 ### 3.5 Learn (orchestrated) — owner A
 
-`POST /api/v1/learn`
+`POST /api/v1/learn` with header **`Idempotency-Key: <uuid>`** (required; one key per user action, reused on retry; D-047)
 
 ```json
-{ "course_id": "llm", "question": "…", "student_answer": "… | null",
-  "request_id": "uuid (optional, client-generated; repeats return the stored response)" }
+{ "course_id": "llm", "question": "…", "student_answer": "… | null" }
 ```
+
+Idempotency (keys are per user):
+
+- Same key and same body after completion → the stored response (no LLM call, no new writes).
+- Same key with a different body → `409 idempotency_conflict`.
+- Same key while the first request still runs → `409 request_in_progress` + `Retry-After`.
+- Same key after a failure, or after the 180 s lease expired → the attempt is reclaimed and runs again. The terminal write is fenced on the claim token, so a slow request that lost its claim never overwrites the winner and never records a second observation.
+- Missing or invalid key → `422 validation_error`. Unknown course → `404`. Rate limit (`learn` bucket) → `429`.
 
 `200 LearnResponse`:
 
 ```json
 {
-  "status": "completed | ungrounded | clarify | failed",
+  "status": "completed | ungrounded | clarify",
   "grounding": { "status": "grounded | partially_grounded | ungrounded",
                  "top_score": 0.71, "chunk_count": 4 },
   "diagnosis": { "status": "confirmed | low_confidence | unclassified | no_error | null",
@@ -131,10 +138,13 @@ DocumentOut = {
                     "filename": "lecture3.pdf", "page_start": 12, "page_end": 12, "quote": "…" } ] },
   "assessment": "AssessmentPublic | null",
   "learner_context": { "misconception_count": 2, "concept_mastery": 0.34,
+                       "mastery_state": "insufficient_evidence | learning | mastered | null",
                        "weak_prerequisites": ["llm.probability_softmax"] },
   "trace_id": "uuid"
 }
 ```
+
+`misconception_count` counts confirmed observations of the diagnosed misconception up to and including this answer: Learn answers plus wrong answers to check questions that target it (B's grading records those through the memory interface). `concept_mastery` is the raw BKT probability (uncalibrated); it is an established estimate only when `mastery_state` is `learning` or `mastered` (`mastery_state` added 2026-12-06, optional and additive).
 
 `status=failed` is returned as **503/502 with the error envelope**, with `details.trace_id`. It never comes back as a 200 with fabricated diagnosis fields.
 

@@ -461,26 +461,25 @@ All configurations use the same model (`ANTHROPIC_MODEL`), parameter profile, to
 | A3 − conditional orchestration (fixed pipeline: always explain + assess) | ✓ | ✓ | ✓ | – |
 | A4 − retrieval | – | ✓ | ✓ | ✓ |
 
-Datasets are created by the team. Each targets about **30 independently annotated items** where feasible; actual n is reported.
+Datasets are created by the team. Each targets about 30 items where feasible; actual n is reported. For 1.0 every set is single-annotated or Claude-drafted and **not human-verified** (see Annotation below and §15).
 
 | Dataset | Owner | Contents | Metrics |
 |---|---|---|---|
 | Retrieval (~30 Q) | B | Question → gold document and pages | hit@k (k=1,3,5), MRR, retrieval latency |
 | Grounded QA (~30 Q, ~8 out of scope) | B | Question → reference answer, in-scope flag | Answer correctness, citation validity, correct-abstention rate |
-| Diagnosis (~30 items) | A | (question, wrong answer) → gold concept and misconception ID or `unclassified` | Concept accuracy, misconception accuracy, unclassified rate, low-confidence rate |
-| Recurrence scripts (~10 **simulated** learners) | A | Sequences repeating a misconception in paraphrased form | Recurring-misconception detection (C2 vs A2) |
-| Policy scenarios (~25) | A | Learner state → expected intervention | Intervention selection accuracy (C2 vs A3) |
-| Assessment grading (~30 answers) | B | Student-style answers with human grades | Human–human κ, then human–LLM-grader agreement |
+| Diagnosis (~30 items) | A | (question, answer) → reference misconception ID, `none` or `other` | Raw label accuracy (before the confirmation gate), evidence-grounded confirmation precision, coverage, abstention rate, false-confirmation rate, unsupported-confirmation rate |
+| Recurrence scripts (~10 **simulated** learners, oracle diagnoses) | A | Sequences repeating a misconception | Recurrence detection and state-dependent intervention (C2 vs A1); measures memory + policy only |
+| Policy scenarios (~25) | A | Learner state → expected intervention | Intervention appropriateness against the reference choice (C2 vs A3) |
+| Assessment grading (~30 answers) | B | Student-style answers with reference grades (Claude-drafted, not human-verified) | LLM-grader agreement with the reference grades |
 | Adversarial security set (5–10) | A + B | Injected PDFs and student inputs (instruction override, fake citations, ID spoofing, data exfiltration requests) | Observed mitigation rate per attack type |
 
-Also reported for every configuration: latency (p50/p95), failure rate and token usage.
+Also reported for every configuration: latency (p50/p95), failure rate and token usage (summed by the harness from the structured `app.llm.usage` records of the shared LLM service, one per API response, repair retries included; D-048).
 
-Annotation protocol:
+Annotation (revised 2026-12-06): independent double annotation and Cohen's κ were **descoped** for 1.0 (S-043). Reference labels are single-annotator or Claude-drafted and not human-verified, so:
 
-1. A and B **independently** label a shared subset (≥ 15 items each for diagnosis and grading) before comparing.
-2. Report **Cohen's κ** for categorical labels (concept, misconception, verdict).
-3. Resolve disagreements; the adjudicated labels become gold.
-4. Report LLM-grader agreement with the gold labels **separately** from human–human agreement.
+1. No inter-annotator agreement (κ) is claimed. The harness reports κ only for items that really carry two independent labels; today none do.
+2. Every result on an unreviewed dataset is labelled "draft, not human-verified" by the harness and is **preliminary**: it measures agreement with draft reference labels, not with expert judgement.
+3. The double-annotation protocol (blind labels, κ, adjudication) is kept in the harness (label sheets) for later use.
 
 Rules:
 
@@ -546,6 +545,6 @@ A complete working system takes priority over everything here.
 | Model refusals (safety classifiers) | Spurious failures | Explicit error branch. Server-side fallback deferred ([D-002](DECISIONS.md)) |
 | Course PDFs under copyright in a public repo | Licensing violation | Keep course PDFs out of git ([D-016](DECISIONS.md)) |
 | Prompt injection | Manipulated output | Layered mitigations. Documented as not complete |
-| Evaluation sets are small and self-authored | Weak statistical claims | About 30 items per set, independent double annotation with κ, held-out split, n and CIs reported; results presented as indicative |
+| Evaluation sets are small, self-authored and not human-verified | Weak statistical claims; reference labels may be wrong | About 30 items per set where feasible, held-out split, n and CIs reported; no κ claimed (double annotation descoped, S-043); results labelled draft and presented as preliminary |
 | Merge conflicts in shared files | Integration delays | Ownership map, append-only shared sections, daily merge from `develop` |
 | B's evaluation sets (retrieval, grounded QA, grading) are Claude-drafted and not human-verified: gold-page review and blind double annotation with κ (S-043) were descoped for time (B, 2026-12-06) | Gold pages and grading labels may be wrong; grading accuracy measures agreement with Claude-drafted labels, not human judgement | Results are labelled "draft, not human-verified" by the harness and reported as indicative only |
