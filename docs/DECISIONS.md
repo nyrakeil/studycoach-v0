@@ -285,7 +285,7 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
   - **A2:** not comparable. There is no validated mapping from free-text diagnoses to reference IDs: string matching is unreliable, and a taxonomy-aware mapper would re-introduce the ablated component.
   - **Recurrence** results carry `evidence_type` = "SIMULATION … NOT evidence of real student learning outcomes".
 
-**D-049 · 2026-12-06 · Provisional (A's review of B-003; needs B's reply and human approval) — FastEmbed stays provisional until an integrated benchmark passes; ingestion risks for B.**
+**D-049 · 2026-12-06 · Accepted (A and B, human-confirmed 2026-12-06; was Provisional) — FastEmbed confirmed with the int8 bge-small export after the integrated benchmark; ingestion risks for B (fixed in D-038).**
 - B-003 (B's D-026) measured fastembed in a **standalone process**. A-036 (D-025) measured the backend **without** embeddings. They overlap only in the bare interpreter (≈10–15 MB). Combined estimates:
   - peak RSS 89 + 277 − ~12 ≈ **350–355 MB**;
   - cgroup peak 76 + 235 − ~12 ≈ **≈300 MB**;
@@ -298,6 +298,18 @@ Checked by Developer A in the Render and Supabase dashboards on 2026-12-05 and r
   3. There is no cap on concurrent ingestions (the embedder lock covers model load only).
   4. Upload bytes are held for the whole ingest.
 - **Decision-ID collision:** both branches use D-024…D-030. Proposal in INTEGRATION_PLAN §4: B's move to D-031…D-037 on B's branch before the merge. A human decides which side renumbers.
+- **Resolution (2026-12-06, A and B confirm):** the integrated benchmark (INTEGRATION_PLAN §8.1) **failed** for fp bge-small (process peak 369 MB > 358 MB) and **passed** for int8 bge-small, with no retrieval drop. Decision: **local FastEmbed with `Xenova/bge-small-en-v1.5-int8`** (bge-small-en-v1.5, dynamic-int8 ONNX export `Xenova/bge-small-en-v1.5` · `onnx/model_quantized.onnx`, CLS pooling, normalised, 384 dims) is the default `EMBEDDING_MODEL`. Chunks record that ID in `embedding_model`. No hybrid fallback needed; no paid infrastructure.
+  | Embedding option | Process peak VmHWM (MB) | Container peak (MB) | First 50-page ingest (s) | Search during ingest, median (s) | hit@1 | hit@5 | MRR | ≤ 358 MB |
+  |---|---|---|---|---|---|---|---|---|
+  | bge-small fp (`BAAI/bge-small-en-v1.5`) | 369.3 | 310.5 | 356 | 1.00 | 0.900 | 0.967 | 0.933 | fail |
+  | bge-small fp, arena off | 397.9 | 339.5 | 321 | 0.81 | (same model) | | | fail |
+  | **bge-small int8** | **277.9** | **219.1** | **158** | **0.49** | **0.967** | **0.967** | **0.967** | **pass** |
+  | all-MiniLM-L6-v2 | 309.7 | 250.5 | 90 | 0.80 | 0.633 | 0.833 | 0.703 | pass |
+  - *Memory columns:* **local Docker simulation** of the Render envelope (`--memory=512m --memory-swap=512m --cpus=0.1`), merged backend, 50-page ingest + 2 queued uploads + 3 searches + 2 stubbed `/learn` during it, LLM stubbed, **n=1 per option** (`backend/eval/results/integrated_*_local_512m_0.1cpu.json`). Not measured on Render.
+  - *Retrieval columns:* **draft retrieval set, n=30** (Claude-drafted gold pages, **not human-verified**; 95% CIs: MRR fp 0.85–1.0, int8 0.90–1.0, so fp and int8 are not statistically distinguishable), the 7 course PDFs ingested per model in a throwaway local DB (`backend/eval/results/retrieval_compare_draft.json`). ret-009 is missed by every model: its draft gold lists only the attention paper p. 3, while SLP3 ch. 7 also answers it, a likely gold gap (left as is).
+  - *Vector agreement:* cosine between fp and int8 vectors of the same 333 chunks: mean **0.9975**, min 0.9939.
+  - *Consequences:* `vector(384)` and migration 0004 are unchanged. Chunks embedded with another model are ignored by retrieval (it filters on `embedding_model`) and must be re-ingested; production has no v1 chunks yet. The int8 model is registered with fastembed by `app/knowledge/embeddings.py` (`CUSTOM_MODELS`); `python -m app.knowledge.fetch_model` downloads it into `EMBEDDING_CACHE_DIR` at build time (the Render build step must call it: deployment, A).
+  - The ingestion findings 1–4 above are fixed in D-038 (page cap 100, heartbeat, conditional writes, one ingestion at a time, queued uploads spooled to disk with a cap).
 
 **D-031 · 2026-12-05 · Provisional (B-001) — Developer B's review of code, blueprint and contracts.**
 Each item says what B will do. Items marked *needs A* wait for A's 👍; nothing here changes an A-owned file.
@@ -330,7 +342,7 @@ B implements DATABASE_SCHEMA §2.1, §2.3 and §2.4 **as written**. Proposed ref
 - Revision order unchanged. The blocker is the 0003 dependency (D-031 #1).
 - **A's answer (S-004, 2026-12-06):** all six refinements are **deferred**. They are additive and optional for the MVP and can be applied as a later revision without breaking anything. Not applied in 0004/0005.
 
-**D-033 · 2026-12-06 · Provisional (B-003; resolves D-007 pending confirmation on Render) — Local FastEmbed `bge-small-en-v1.5`, batch size 1; chunks ≤ ~480 tokens; provisional τ₁/τ₂ = 0.60/0.50.**
+**D-033 · 2026-12-06 · Accepted, amended by D-049 (B-003; resolves D-007; was Provisional) — Local FastEmbed `bge-small-en-v1.5` (int8 export since D-049), batch size 1; chunks ≤ ~480 tokens; provisional τ₁/τ₂ = 0.60/0.50.**
 Benchmark: `backend/eval/bench/` (reproducible Docker image, model cached at build time, runtime offline). Results: `backend/eval/results/b003_embeddings_*.json` and the README next to them. These are emulated Render free-tier limits (512 MB without swap, 0.1 CPU) on a developer machine, n=1 per configuration. **They are not yet measured on Render**; Developer B confirms on a throwaway free service.
 
 | Rule (from D-007 / B-003) | Result at 512 MB / 0.1 CPU | Verdict |
@@ -353,6 +365,23 @@ Decision:
   - No paid infrastructure is used.
 - **Chunk size:** bge-small embeds at most 512 tokens and silently truncates the rest, so chunks target ~400 tokens (cap ~480, overlap ~80) instead of the blueprint's 500–800 (`app/knowledge/chunking.py`).
 - **Thresholds:** related pairs scored 0.61–0.73 and unrelated pairs 0.31–0.57, so the blueprint's 0.55 accepts unrelated text. Provisional defaults are τ₁ = 0.60 and τ₂ = 0.50 (`RETRIEVAL_TAU1`/`RETRIEVAL_TAU2`). Recalibrate on the retrieval dev split (B-004/S-042) before reporting.
+- **Amendment (2026-12-06, D-049): the model is now the int8 export `Xenova/bge-small-en-v1.5-int8`** (same bge-small-en-v1.5, dynamic int8; batch 1, 1 thread, chunks ≤ ~480 tokens and τ₁/τ₂ unchanged). The standalone B-003 numbers above are for the fp model; the whole-app numbers that decided it:
+  | Embedding option | Process peak VmHWM (MB) | Container peak (MB) | First 50-page ingest (s) | Search during ingest, median (s) | hit@1 | hit@5 | MRR | ≤ 358 MB |
+  |---|---|---|---|---|---|---|---|---|
+  | bge-small fp (`BAAI/bge-small-en-v1.5`) | 369.3 | 310.5 | 356 | 1.00 | 0.900 | 0.967 | 0.933 | fail |
+  | bge-small fp, arena off | 397.9 | 339.5 | 321 | 0.81 | (same model) | | | fail |
+  | **bge-small int8** | **277.9** | **219.1** | **158** | **0.49** | **0.967** | **0.967** | **0.967** | **pass** |
+  | all-MiniLM-L6-v2 | 309.7 | 250.5 | 90 | 0.80 | 0.633 | 0.833 | 0.703 | pass |
+  - *Memory columns:* **local Docker simulation** of the Render envelope (`--memory=512m --memory-swap=512m --cpus=0.1`), merged backend, 50-page ingest + 2 queued uploads + 3 searches + 2 stubbed `/learn` during it, LLM stubbed, **n=1 per option** (`backend/eval/results/integrated_*_local_512m_0.1cpu.json`). Not measured on Render.
+  - *Retrieval columns:* **draft retrieval set, n=30** (Claude-drafted gold pages, **not human-verified**; 95% CIs: MRR fp 0.85–1.0, int8 0.90–1.0, so fp and int8 are not statistically distinguishable), the 7 course PDFs ingested per model in a throwaway local DB (`backend/eval/results/retrieval_compare_draft.json`). ret-009 is missed by every model: its draft gold lists only the attention paper p. 3, while SLP3 ch. 7 also answers it, a likely gold gap (left as is).
+  - *Vector agreement:* cosine between fp and int8 vectors of the same 333 chunks: mean **0.9975**, min 0.9939.
+  - The τ₁/τ₂ values stay provisional: they were set on fp bge-small and should be rechecked on the dev split with int8 (int8 scores differ from fp by < 0.01 cosine).
+  - **τ recheck with int8 (2026-12-06, dev splits only, draft labels, not human-verified; `eval/bench/tau_calibrate.py`, `backend/eval/results/tau_calibration_int8_dev_draft.json`):** 19 in-scope dev questions (retrieval + QA) and 3 out-of-scope (QA), k=5.
+    - In-scope top score 0.644–0.835 (median 0.794), 2nd 0.625–0.818. Out-of-scope top 0.471 / 0.585 / 0.703, 2nd 0.461 / 0.580 / 0.680.
+    - **Not separable:** out-of-scope qa-024 (diffusion models) scores above in-scope ret-007 (warmup schedule) on every one of its top-3 chunks, so no τ₁/τ₂ makes all in-scope grounded and all out-of-scope not.
+    - Current 0.60/0.50: all 19 in-scope grounded, 1 of 3 out-of-scope (qa-024) grounded. Strictest separating choice 0.70/0.68: all out-of-scope rejected (margin 0.0004), ret-007 not grounded, qa-002 within 0.015 of τ₂.
+    - **Decision (2026-12-06): keep 0.60/0.50, i.e. favour recall over rejecting topic-adjacent out-of-scope questions.** Wrongly refusing an in-scope question (ret-007 at 0.70/0.68) blocks the learning flow on material the student did upload; a topic-adjacent out-of-scope question that passes the gate still goes through taxonomy validation and citation validation against the retrieved chunks, and clearly unrelated questions (capital of Australia 0.47, Kubernetes 0.585) are still rejected.
+    - **Known limitation:** topic-adjacent out-of-scope questions can be treated as grounded. Example: qa-024 "How do diffusion models generate images from noise?" scores 0.703 / 0.680 against the LLM course PDFs (generic ML vocabulary) and passes the sufficiency gate. The explanation may then cite only loosely related passages. Measured on 3 out-of-scope dev questions with draft labels: a small sample, not a rejection rate.
 
 **D-034 · 2026-12-06 · Provisional (B-021/B-023) — Generation, grading and recommendation semantics.**
 - **Generation.** No item is generated from insufficient retrieval: the call is rejected before the LLM runs. The item must cite at least one *retrieved* chunk ID, otherwise `LLMError(invalid_output)` and nothing is stored. Concept and target misconception are checked deterministically before the call: active concept of the course; misconception namespaced under the concept and present in A's reviewed YAML. An MCQ needs exactly 4 distinct options, with `expected_answer` equal to one of them.
