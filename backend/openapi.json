@@ -273,6 +273,53 @@
         "title": "Body_upload_document_api_v1_documents_post",
         "type": "object"
       },
+      "CitationOut": {
+        "additionalProperties": false,
+        "properties": {
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "page_end": {
+            "title": "Page End",
+            "type": "integer"
+          },
+          "page_start": {
+            "title": "Page Start",
+            "type": "integer"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "document_id",
+          "filename",
+          "page_start",
+          "page_end"
+        ],
+        "title": "CitationOut",
+        "type": "object"
+      },
       "ConceptDetail": {
         "additionalProperties": false,
         "properties": {
@@ -509,6 +556,74 @@
         "title": "DiagnoseOut",
         "type": "object"
       },
+      "DiagnosisOut": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "misconception_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Misconception Id"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "low_confidence",
+                  "unclassified",
+                  "no_error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "DiagnosisOut",
+        "type": "object"
+      },
       "DocumentOut": {
         "additionalProperties": false,
         "properties": {
@@ -582,6 +697,63 @@
         "title": "DocumentOut",
         "type": "object"
       },
+      "ExplanationOut": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CitationOut"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ExplanationOut",
+        "type": "object"
+      },
+      "GroundingInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "chunk_count": {
+            "default": 0,
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "grounded",
+              "partially_grounded",
+              "ungrounded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "top_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Score"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "GroundingInfo",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -593,6 +765,189 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Intervention": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_concept_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Concept Id"
+          },
+          "type": {
+            "enum": [
+              "explain_and_check",
+              "targeted_contrast",
+              "prerequisite_remediation",
+              "advance",
+              "clarify",
+              "general_feedback",
+              "ungrounded",
+              "error"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "reason"
+        ],
+        "title": "Intervention",
+        "type": "object"
+      },
+      "LearnRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "course_id": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Course Id",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "student_answer": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Answer"
+          }
+        },
+        "required": [
+          "course_id",
+          "question"
+        ],
+        "title": "LearnRequest",
+        "type": "object"
+      },
+      "LearnResponse": {
+        "additionalProperties": false,
+        "description": "200 body. status=failed is never a 200: it is a 502/503 error envelope.",
+        "properties": {
+          "assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssessmentPublic"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "diagnosis": {
+            "$ref": "#/components/schemas/DiagnosisOut"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplanationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grounding": {
+            "$ref": "#/components/schemas/GroundingInfo"
+          },
+          "intervention": {
+            "$ref": "#/components/schemas/Intervention"
+          },
+          "learner_context": {
+            "$ref": "#/components/schemas/LearnerContext"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "ungrounded",
+              "clarify"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "grounding",
+          "diagnosis",
+          "intervention",
+          "learner_context",
+          "trace_id"
+        ],
+        "title": "LearnResponse",
+        "type": "object"
+      },
+      "LearnerContext": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_mastery": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Mastery"
+          },
+          "mastery_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "insufficient_evidence",
+                  "learning",
+                  "mastered"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mastery State"
+          },
+          "misconception_count": {
+            "default": 0,
+            "title": "Misconception Count",
+            "type": "integer"
+          },
+          "weak_prerequisites": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Weak Prerequisites",
+            "type": "array"
+          }
+        },
+        "title": "LearnerContext",
         "type": "object"
       },
       "MasteryChange": {
@@ -1184,6 +1539,40 @@
               }
             ],
             "title": "Diagnosis Status"
+          },
+          "misconception_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Misconception Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
           }
         },
         "required": [
@@ -2027,6 +2416,59 @@
         "summary": "Get Document",
         "tags": [
           "knowledge"
+        ]
+      }
+    },
+    "/api/v1/learn": {
+      "post": {
+        "operationId": "learn_api_v1_learn_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LearnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Learn",
+        "tags": [
+          "v1: learn"
         ]
       }
     },

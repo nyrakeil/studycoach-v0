@@ -134,3 +134,39 @@ def test_up_down_up(migrated):
     cfg, _ = migrated
     command.downgrade(cfg, "0002")
     command.upgrade(cfg, "head")
+
+
+def test_upgrade_0003_on_v0_data_and_status_default(migrated):
+    """S-004: existing v0 attempts become 'legacy' with empty v1 columns; later v0 inserts default to 'legacy'."""
+    import uuid
+    from alembic import command
+    from sqlalchemy import text
+    cfg, eng = migrated
+    command.downgrade(cfg, "0002")
+    u = uuid.uuid4()
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO attempts (user_id, question_text, user_answer) VALUES (:u, 'old q', 'old a')"), {"u": u})
+    command.upgrade(cfg, "head")
+    with eng.begin() as c:
+        row = c.execute(text("SELECT status, course_id, idempotency_key, response, attempt_count FROM attempts "
+                             "WHERE user_id = :u"), {"u": u}).one()
+        assert tuple(row) == ("legacy", None, None, None, None)
+        c.execute(text("INSERT INTO attempts (user_id, question_text) VALUES (:u, 'v0 after 0003')"), {"u": u})
+        assert c.execute(text("SELECT count(*) FROM attempts WHERE user_id = :u AND status = 'legacy'"),
+                         {"u": u}).scalar() == 2
+
+
+def test_misconception_id_prefix_is_exact(migrated):
+    """S-004: '_' in a concept ID is not a wildcard (the old LIKE check accepted 'llm.aXb.m' under 'llm.a_b')."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+    _, eng = migrated
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO courses (id, title) VALUES ('zz', 'Z') ON CONFLICT DO NOTHING"))
+        c.execute(text("INSERT INTO concepts (id, course_id, name) VALUES ('zz.a_b', 'zz', 'A') ON CONFLICT DO NOTHING"))
+        c.execute(text("INSERT INTO misconceptions (id, course_id, concept_id, name, description, correct) "
+                       "VALUES ('zz.a_b.ok', 'zz', 'zz.a_b', 'n', 'd', 'c')"))
+    with pytest.raises(IntegrityError):
+        with eng.begin() as c:
+            c.execute(text("INSERT INTO misconceptions (id, course_id, concept_id, name, description, correct) "
+                           "VALUES ('zz.aXb.m', 'zz', 'zz.a_b', 'n', 'd', 'c')"))

@@ -47,14 +47,17 @@ def upgrade() -> None:
         sa.Column("status", sa.Text(), nullable=False, server_default=sa.text("'active'")),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
         sa.CheckConstraint("status in ('active','deprecated')", name="ck_misconceptions_status"),
-        sa.CheckConstraint("id LIKE concept_id || '.%'", name="ck_misconceptions_id_in_concept"),
-        sa.CheckConstraint("concept_id LIKE course_id || '.%'", name="ck_misconceptions_concept_in_course"),
+        # Exact prefix (S-004): LIKE would treat "_" in IDs as a wildcard.
+        sa.CheckConstraint("left(id, length(concept_id) + 1) = concept_id || '.'", name="ck_misconceptions_id_in_concept"),
+        sa.CheckConstraint("left(concept_id, length(course_id) + 1) = course_id || '.'",
+                           name="ck_misconceptions_concept_in_course"),
     )
     op.create_index("ix_misconceptions_concept_id", "misconceptions", ["concept_id"])
 
     # ---- attempts (v0): additive, nullable --------------------------------------------
     op.add_column("attempts", sa.Column("course_id", sa.Text(), nullable=True))
-    op.add_column("attempts", sa.Column("status", sa.Text(), nullable=True))
+    # Default 'legacy' (S-004): v0 inserts that do not set status stay consistent with backfilled rows.
+    op.add_column("attempts", sa.Column("status", sa.Text(), nullable=True, server_default=sa.text("'legacy'")))
     op.add_column("attempts", sa.Column("concept_id", sa.Text(), nullable=True))
     op.add_column("attempts", sa.Column("misconception_id", sa.Text(), nullable=True))
     op.add_column("attempts", sa.Column("diagnosis_status", sa.Text(), nullable=True))

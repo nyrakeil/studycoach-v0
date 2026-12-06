@@ -20,6 +20,9 @@ class RecentAttempt(ContractModel):
     created_at: datetime
     concept_id: Optional[str] = None
     diagnosis_status: Optional[str] = None
+    status: Optional[str] = None            # completed | ungrounded | clarify | failed
+    misconception_id: Optional[str] = None  # only when the diagnosis was confirmed
+    trace_id: Optional[UUID] = None         # links to the execution inspector
 
 
 class ProfileOut(ContractModel):

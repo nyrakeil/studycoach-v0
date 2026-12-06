@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.contracts.common import COURSE_ID_RE, TAXONOMY_ID_RE, course_of
-from app.contracts.profile import ObservationOut, ProfileMisconception, ProfileOut
+from app.contracts.profile import ObservationOut, ProfileMisconception, ProfileOut, RecentAttempt
 from app.core.auth import CurrentUser, get_current_user
 from app.core.errors import not_found
 from app.database import get_db
@@ -21,6 +21,20 @@ router = APIRouter(prefix="/api/v1", tags=["v1: profile"])
 
 def _known_course(course_id: str) -> bool:
     return bool(taxonomy.course_misconceptions(course_id))
+
+
+def _recent_attempts(db: Session, user_id, course_id: str, limit: int = 10) -> list[RecentAttempt]:
+    """The user's latest v1 learn attempts in this course (v0 'legacy' and in-progress rows excluded)."""
+    from sqlalchemy import select
+
+    from app.models import Attempt
+    rows = db.scalars(select(Attempt).where(Attempt.user_id == user_id, Attempt.course_id == course_id,
+                                            Attempt.status.in_(("completed", "ungrounded", "clarify", "failed")))
+                      .order_by(Attempt.created_at.desc()).limit(limit)).all()
+    return [RecentAttempt(attempt_id=a.id, created_at=a.created_at, concept_id=a.concept_id,
+                          diagnosis_status=a.diagnosis_status, status=a.status, trace_id=a.trace_id,
+                          misconception_id=a.misconception_id if a.diagnosis_status == "confirmed" else None)
+            for a in rows]
 
 
 @router.get("/profile", response_model=ProfileOut)
@@ -39,7 +53,7 @@ def get_profile(course_id: str = Query(pattern=COURSE_ID_RE.pattern, max_length=
         mastery_available=mastery is not None,
         mastery=mastery or [],
         unverified_count=memory.unverified_count(db, user_id=user.user_id, course_id=course_id),
-        recent_attempts=[],
+        recent_attempts=_recent_attempts(db, user.user_id, course_id),
     )
 
 

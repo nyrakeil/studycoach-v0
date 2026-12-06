@@ -11,7 +11,7 @@ export default function AuthCallback() {
       // If supabase isn't ready, just continue (demo mode might be active)
       if (!supabase) {
         setMsg("Continuing…");
-        window.location.href = "/diagnose";
+        window.location.href = "/learn";
         return;
       }
 
@@ -27,7 +27,7 @@ export default function AuthCallback() {
       }
 
       setMsg("Signed in. Redirecting…");
-      window.location.href = "/diagnose";
+      window.location.href = "/learn";
     })();
   }, []);
 

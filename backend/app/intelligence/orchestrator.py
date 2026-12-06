@@ -3,17 +3,21 @@
 Learn workflow (A-021): the explicit state machine of ARCHITECTURE §5.
 
 Deterministic code routes every step; the LLM only produces the diagnosis
-proposal and the explanation text. Every dependency is injected through
-`LearnServices`, so B's engine (retrieval, graph, mastery, assessment) and A's
-persistence (attempts, memory, traces) can be real implementations or stubs.
+proposal, the explanation and the assessment item. Every dependency is injected
+through `LearnServices`, so B's engine and A's persistence can be real or stubs.
+
+Transaction boundaries (D-047): no database transaction is open while an LLM is
+called. Reads end with `db.commit()` (releases the connection), the LLM steps run
+without one, and ALL learning writes happen in one final transaction:
+  assessment row (flushed by generate) + fenced attempt update + observation + trace.
+`record_attempt` is the fenced write: it raises `LostClaim` when another request
+has taken over this attempt; the whole final transaction is then rolled back and
+the caller replays the winner's response.
 
 Writes per terminal path (ARCHITECTURE §5):
   completed / clarify -> attempt + observation (confirmed or unverified) + trace
   ungrounded          -> attempt + trace (no observation)
   failed              -> attempt (status=failed, no diagnosis) + trace; NO observation
-
-This function owns the transaction: it commits on success and rolls back the
-learning writes on failure before recording the failed attempt and trace.
 """
 from __future__ import annotations
 
@@ -37,11 +41,7 @@ from app.intelligence import diagnosis as diagnosis_mod
 from app.intelligence import explain as explain_mod
 from app.intelligence import policy
 
-try:  # B's additive contract (provisionally approved, D-044): infrastructure failure, NOT "insufficient"
-    from app.contracts.retrieval import RetrievalUnavailable
-except ImportError:  # until feature/learning-engine is merged
-    class RetrievalUnavailable(RuntimeError):  # type: ignore[no-redef]
-        """Placeholder with the same meaning as B's class; replaced by the import after the merge."""
+from app.contracts.retrieval import RetrievalUnavailable  # infrastructure failure, NOT "insufficient" (D-044)
 
 logger = logging.getLogger(__name__)
 
@@ -84,12 +84,21 @@ def _diag_out(d: Optional[DiagnosisResult]) -> DiagnosisOut:
                         confidence=d.confidence, rationale=d.rationale)
 
 
+class LostClaim(RuntimeError):
+    """The attempt was reclaimed by another request (fence failed): this request's result is discarded."""
+
+
+def _release(db: Any) -> None:
+    """End the current read transaction so no connection is held during the next (slow) step."""
+    db.commit()
+
+
 def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServices) -> LearnResponse:
     trace = svc.new_trace(db, user_id=user_id, workflow="learn")
     course = req.course_id
 
     def fail(step: str, exc: Exception) -> APIError:
-        """Roll back learning writes; keep only the failed attempt + trace (never an observation)."""
+        """Discard pending writes; keep only the failed attempt (fenced) + trace (never an observation)."""
         db.rollback()
         if isinstance(exc, LLMError):
             kind = exc.kind
@@ -101,11 +110,17 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
         trace.step(step, decision="failed", data={"error": kind})
         try:
             svc.record_attempt(db, user_id=user_id, course_id=course, request=req, status="failed",
-                               diagnosis=None, trace_id=trace.trace_id)
+                               diagnosis=None, trace_id=trace.trace_id, response=None)
+        except LostClaim:  # a newer request owns the attempt: never mark the winner failed
+            db.rollback()
+        except Exception:  # never mask the original failure
+            logger.exception("learn: could not persist the failed attempt")
+            db.rollback()
+        try:
             trace.finish("failed")
             db.commit()
-        except Exception:  # never mask the original failure
-            logger.exception("learn: could not persist the failed attempt/trace")
+        except Exception:
+            logger.exception("learn: could not persist the failed trace")
             db.rollback()
         details = {"trace_id": str(trace.trace_id)}
         if isinstance(exc, LLMError):
@@ -115,9 +130,29 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
                             details=details)
         return APIError(500, "internal_error", "Internal server error", details=details)
 
-    # 1) Retrieve + grounding check
+    def finalize(status: str, diag: Optional[DiagnosisResult], response: LearnResponse) -> LearnResponse:
+        """One transaction: fenced attempt update, observation, trace. LostClaim -> rollback, re-raise."""
+        try:
+            attempt_id = svc.record_attempt(db, user_id=user_id, course_id=course, request=req, status=status,
+                                            diagnosis=diag, trace_id=trace.trace_id,
+                                            response=response.model_dump(mode="json"))
+            if diag is not None:
+                outcome = svc.record_observation(db, user_id=user_id, course_id=course, source_type="attempt",
+                                                 source_id=attempt_id, diagnosis=diag)
+                trace.step("record_observation", decision=outcome)
+            trace.finish(status)
+            db.commit()
+        except LostClaim:
+            db.rollback()
+            raise
+        except Exception as exc:
+            raise fail("persist", exc)
+        return response
+
+    # 1) Retrieve + grounding check (DB read + query embedding), then release the connection
     try:
         retrieval = svc.retrieve(db, user_id=user_id, course_id=course, query=req.question, k=6)
+        _release(db)
     except Exception as exc:
         raise fail("retrieve", exc)
     trace.step("retrieve", decision=retrieval.reason,
@@ -127,19 +162,16 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
     if not retrieval.sufficient:
         intervention = policy.select(PolicySignals(failure=False, grounding_sufficient=False))
         trace.step("select_intervention", decision=intervention.type)
-        svc.record_attempt(db, user_id=user_id, course_id=course, request=req, status="ungrounded",
-                           diagnosis=None, trace_id=trace.trace_id)
-        trace.finish("ungrounded")
-        db.commit()
-        return LearnResponse(
+        resp = LearnResponse(
             status="ungrounded",
             grounding=GroundingInfo(status="ungrounded", top_score=retrieval.top_score,
                                     chunk_count=len(retrieval.chunks)),
             diagnosis=DiagnosisOut(), intervention=intervention,
             explanation=ExplanationOut(text=UNGROUNDED_TEXT, citations=[]),
             assessment=None, learner_context=LearnerContext(), trace_id=trace.trace_id)
+        return finalize("ungrounded", None, resp)
 
-    # 2) Diagnose (LLM proposal, validated against the course taxonomy)
+    # 2) Diagnose (LLM proposal, validated against the course taxonomy; no DB transaction open)
     diag: Optional[DiagnosisResult] = None
     if req.student_answer and req.student_answer.strip():
         try:
@@ -151,33 +183,28 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
                    data={"concept_id": diag.concept_id, "misconception_id": diag.misconception_id,
                          "confidence": diag.confidence, "evidence_chunks": len(diag.evidence_chunk_ids)})
 
+    # 3) Learner state (reads only): prior occurrences, mastery, weak prerequisites
     try:
-        # 3) Persist the attempt and the memory observation (same transaction)
-        attempt_id = svc.record_attempt(db, user_id=user_id, course_id=course, request=req, status="completed",
-                                        diagnosis=diag, trace_id=trace.trace_id)
         misconception_count = 0
-        if diag is not None:
-            outcome = svc.record_observation(db, user_id=user_id, course_id=course, source_type="attempt",
-                                             source_id=attempt_id, diagnosis=diag)
-            trace.step("record_observation", decision=outcome)
-            if diag.status == "confirmed":
-                stats = svc.learner_misconceptions(db, user_id=user_id, course_id=course)
-                misconception_count = next((s.count for s in stats if s.misconception_id == diag.misconception_id), 1)
-
-        # 4) Learner state: mastery + weak prerequisites of the diagnosed concept
+        if diag is not None and diag.status == "confirmed":
+            stats = svc.learner_misconceptions(db, user_id=user_id, course_id=course)
+            prior = next((s.count for s in stats if s.misconception_id == diag.misconception_id), 0)
+            misconception_count = prior + 1  # occurrences including this one (written in finalize)
         concept = diag.concept_id if diag else None
         mastery = None
         weak: list = []
         if concept:
             mastery = svc.get_mastery(db, user_id=user_id, concept_ids=[concept]).get(concept)
             weak = svc.weak_prerequisites(db, user_id=user_id, concept_id=concept)
+        _release(db)
         trace.step("learner_state", data={"misconception_count": misconception_count,
                                           "mastery_state": mastery.state if mastery else None,
+                                          "mastery_p": mastery.p_mastery if mastery else None,
                                           "weak_prerequisites": [w.concept_id for w in weak]})
     except Exception as exc:
-        raise fail("persist_or_learner_state", exc)
+        raise fail("learner_state", exc)
 
-    # 5) Deterministic intervention choice
+    # 4) Deterministic intervention choice
     signals = PolicySignals(failure=False, grounding_sufficient=True, diagnosis=diag,
                             misconception_count=misconception_count, concept_mastery=mastery,
                             weak_prerequisites=weak,
@@ -193,7 +220,7 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
     elif intervention.type == "advance":
         explanation = ExplanationOut(text=ADVANCE_TEXT, citations=[])
     else:
-        # 6) Grounded explanation + citation validation
+        # 5) Grounded explanation + citation validation against the retrieved chunks
         try:
             explanation, grounding_status = svc.explain(
                 question=req.question, student_answer=req.student_answer, intervention=intervention,
@@ -203,35 +230,36 @@ def run_learn(db: Any, *, user_id: uuid.UUID, req: LearnRequest, svc: LearnServi
         trace.step("validate_citations", decision=grounding_status,
                    data={"valid_citations": len(explanation.citations)})
 
-    # 7) Targeted assessment (degrades to none on failure; never generated from ungrounded content)
+    # 6) Targeted assessment (degrades to none on failure; never from ungrounded content).
+    # generate() flushes its row only after the LLM call; on failure nothing else is pending
+    # (all reads were released), so a rollback discards exactly the failed item.
     assessment = None
     target = intervention.target_concept_id
     if (intervention.type in ASSESSED_INTERVENTIONS and target
             and grounding_status in ("grounded", "partially_grounded")):
         try:
-            # SAVEPOINT: a failed generation (incl. a DB error inside B's code) is rolled back
-            # on its own and cannot poison the transaction holding the attempt and observation.
-            with db.begin_nested():
-                assessment = svc.generate_assessment(
-                    db, user_id=user_id, course_id=course, concept_id=target,
-                    target_misconception_id=diag.misconception_id if diag and target == diag.concept_id else None,
-                    retrieval=retrieval)
+            assessment = svc.generate_assessment(
+                db, user_id=user_id, course_id=course, concept_id=target,
+                target_misconception_id=diag.misconception_id if diag and target == diag.concept_id else None,
+                retrieval=retrieval)
             trace.step("generate_assessment", decision="created")
         except Exception as exc:
+            db.rollback()
             logger.warning("learn: assessment generation failed (%s)", type(exc).__name__)
             trace.step("generate_assessment", decision="failed",
                        data={"error": exc.kind if isinstance(exc, LLMError) else "error"})
     else:
         trace.step("generate_assessment", decision="skipped")
 
-    trace.finish(status)
-    db.commit()
-    return LearnResponse(
+    resp = LearnResponse(
         status=status,
         grounding=GroundingInfo(status=grounding_status, top_score=retrieval.top_score,
                                 chunk_count=len(retrieval.chunks)),
         diagnosis=_diag_out(diag), intervention=intervention, explanation=explanation, assessment=assessment,
         learner_context=LearnerContext(misconception_count=misconception_count,
                                        concept_mastery=mastery.p_mastery if mastery else None,
+                                       mastery_state=mastery.state if mastery else None,
                                        weak_prerequisites=[w.concept_id for w in weak]),
         trace_id=trace.trace_id)
+    # 7) One final transaction (fenced)
+    return finalize(status, diag, resp)

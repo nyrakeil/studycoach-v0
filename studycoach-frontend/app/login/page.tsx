@@ -23,7 +23,7 @@ export default function LoginPage() {
       clearLegacyDemoId();
       if (supabase) {
         const { data } = await supabase.auth.getSession();
-        if (data.session) window.location.href = "/diagnose";
+        if (data.session) window.location.href = "/learn";
       }
     })();
   }, []);
@@ -87,7 +87,7 @@ export default function LoginPage() {
       setErr(error);
       return;
     }
-    window.location.href = "/diagnose";
+    window.location.href = "/learn";
   }
 
   return (

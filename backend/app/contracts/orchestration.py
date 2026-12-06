@@ -41,7 +41,7 @@ class LearnRequest(ContractModel):
     course_id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     student_answer: Optional[str] = Field(default=None, max_length=MAX_ANSWER_CHARS)
-    request_id: Optional[UUID] = None  # client-generated; repeats return the stored response
+    # Idempotency is the Idempotency-Key header (D-047), not a body field: the body is hashed.
 
 
 class GroundingInfo(ContractModel):
@@ -74,7 +74,10 @@ class ExplanationOut(ContractModel):
 
 class LearnerContext(ContractModel):
     misconception_count: int = 0
+    # Raw BKT probability (uncalibrated). Only an established estimate when mastery_state is
+    # "learning" or "mastered"; with "insufficient_evidence" it is provisional (additive field, 2026-12-06).
     concept_mastery: Optional[float] = None
+    mastery_state: Optional[Literal["insufficient_evidence", "learning", "mastered"]] = None
     weak_prerequisites: list[str] = []
 
 
