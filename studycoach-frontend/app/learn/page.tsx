@@ -78,7 +78,7 @@ function groupCitations(cs: Citation[]) {
   return groups;
 }
 
-/** Honest BKT presentation (B's rule: an estimate needs 3 graded answers on 2+ items). */
+/** Honest BKT presentation (B's rule: an estimate needs 3 graded answers on the concept; "mastered" also needs 2+ different questions). */
 function MasteryUpdate({ m, conceptName }: { m: SubmissionResult["mastery"]; conceptName: string }) {
   const established = m.state !== "insufficient_evidence";
   return (
@@ -99,7 +99,7 @@ function MasteryUpdate({ m, conceptName }: { m: SubmissionResult["mastery"]; con
       )}
       <div className="mt-2 text-sm text-zinc-400">
         {m.n_observations} graded answer{m.n_observations === 1 ? "" : "s"} on this concept so far.
-        {!established && " An estimate needs at least 3 graded answers across at least 2 different questions."}
+        {!established && " An estimate is shown from 3 graded answers on."}
       </div>
       {!established && (
         <div className="mt-1 text-xs text-zinc-500">
