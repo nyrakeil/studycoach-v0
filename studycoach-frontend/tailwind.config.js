@@ -15,7 +15,7 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        base: "#08080B",
+        canvas: "#08080B",
         surface: { 1: "#0E0E13", 2: "#14141B", 3: "#1B1B24" },
         line: { DEFAULT: "rgba(255,255,255,0.07)", strong: "rgba(255,255,255,0.13)" },
         ink: { DEFAULT: "#EDEDF2", 2: "#A3A3B2", 3: "#71717F" },

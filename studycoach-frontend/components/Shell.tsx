@@ -198,7 +198,7 @@ export function Shell({ children, actions }: { children: ReactNode; actions?: Re
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-base/85 px-4 backdrop-blur md:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-4 backdrop-blur md:px-6">
           <button onClick={() => setDrawer(true)} aria-label="Open navigation"
                   className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink md:hidden">
             <Menu className="h-4 w-4" aria-hidden />

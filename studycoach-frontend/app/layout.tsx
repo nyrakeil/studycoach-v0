@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`dark ${sans.variable} ${mono.variable}`}>
-      <body className="min-h-screen bg-base font-sans text-base text-ink antialiased">{children}</body>
+      <body className="min-h-screen bg-canvas font-sans text-base text-ink antialiased">{children}</body>
     </html>
   );
 }
