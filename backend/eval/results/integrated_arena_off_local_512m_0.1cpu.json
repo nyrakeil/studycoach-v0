@@ -1,0 +1,172 @@
+{
+  "benchmark": "integrated_backend_8.1",
+  "variant": "arena_off",
+  "label": "local_512m_0.1cpu",
+  "budget_mb": 358,
+  "created_at": "2026-12-06T07:57:58+00:00",
+  "driver_host": "Windows-10-10.0.26300-SP0",
+  "notes": [
+    "LLM stubbed (no network); /bench/learn runs A's run_learn over B's real services",
+    "attempt row not written by /bench/learn (POST /api/v1/learn not wired yet)",
+    "peaks not reset: process-lifetime VmHWM and container-lifetime cgroup memory.peak"
+  ],
+  "ready_after_s": 14.1,
+  "server": {
+    "variant": "arena_off",
+    "model": "BAAI/bge-small-en-v1.5",
+    "session_options": {
+      "enable_cpu_mem_arena": false
+    },
+    "cpu_count": 16
+  },
+  "idle": {
+    "rss_mb": 94.2,
+    "hwm_mb": 94.2,
+    "cgroup": {
+      "version": 2,
+      "current_mb": 69.2,
+      "peak_mb": 69.8,
+      "limit_mb": 512.0
+    }
+  },
+  "seed": {
+    "status": "ready",
+    "seconds": 35.1,
+    "chunks": 6,
+    "hwm_mb": 352.3,
+    "cgroup": {
+      "version": 2,
+      "current_mb": 292.5,
+      "peak_mb": 292.5,
+      "limit_mb": 512.0
+    }
+  },
+  "uploads": {
+    "files": [
+      {
+        "name": "ingest-50p.pdf",
+        "bytes": 165561
+      },
+      {
+        "name": "queued-1-50p.pdf",
+        "bytes": 165423
+      },
+      {
+        "name": "queued-2-50p.pdf",
+        "bytes": 164238
+      }
+    ],
+    "accepted_status": [
+      "processing",
+      "processing",
+      "processing"
+    ],
+    "upload_s": 2.6
+  },
+  "concurrent": {
+    "search": [
+      {
+        "status_code": 200,
+        "latency_s": 0.805
+      },
+      {
+        "status_code": 200,
+        "latency_s": 0.599
+      },
+      {
+        "status_code": 200,
+        "latency_s": 0.899
+      }
+    ],
+    "learn": [
+      {
+        "status_code": 200,
+        "latency_s": 5.1,
+        "result": {
+          "latency_s": 4.593,
+          "status": "completed",
+          "grounding": "grounded",
+          "diagnosis": "confirmed",
+          "intervention": "explain_and_check",
+          "assessment": true
+        }
+      },
+      {
+        "status_code": 200,
+        "latency_s": 3.396,
+        "result": {
+          "latency_s": 3.009,
+          "status": "completed",
+          "grounding": "grounded",
+          "diagnosis": "confirmed",
+          "intervention": "targeted_contrast",
+          "assessment": true
+        }
+      }
+    ],
+    "fired_at_s": 25.7,
+    "queue_status_at_fire": [
+      "processing",
+      "processing",
+      "processing"
+    ],
+    "ingest_1_status_after": "processing"
+  },
+  "documents": [
+    {
+      "name": "ingest-50p.pdf",
+      "status": "ready",
+      "error_code": null,
+      "chunks": 91,
+      "finished_after_s": 320.7
+    },
+    {
+      "name": "queued-1-50p.pdf",
+      "status": "ready",
+      "error_code": null,
+      "chunks": 91,
+      "finished_after_s": 612.6
+    },
+    {
+      "name": "queued-2-50p.pdf",
+      "status": "ready",
+      "error_code": null,
+      "chunks": 91,
+      "finished_after_s": 876.9
+    }
+  ],
+  "total_ingest_s": 879.5,
+  "final": {
+    "rss_mb": 397.9,
+    "hwm_mb": 397.9,
+    "sampled_max_mb": 397.9,
+    "cgroup": {
+      "version": 2,
+      "current_mb": 338.6,
+      "peak_mb": 339.5,
+      "limit_mb": 512.0
+    }
+  },
+  "rss_samples": {
+    "n": 146,
+    "max_mb": 397.9,
+    "cgroup_current_max_mb": 338.9
+  },
+  "concurrent_summary": {
+    "search_p50_s": 0.805,
+    "search_max_s": 0.899,
+    "learn_latency_s": [
+      5.1,
+      3.396
+    ],
+    "all_200": true
+  },
+  "peak_vmhwm_mb": 397.9,
+  "cgroup_peak_mb": 339.5,
+  "within_budget": false,
+  "container": {
+    "oom_killed": false,
+    "running_at_end": true,
+    "exit_code": 0
+  }
+}
