@@ -27,6 +27,16 @@ def test_tables_vector_column_and_rls(db):
     assert rls == {"documents": True, "document_chunks": True}
 
 
+def test_rls_enabled_on_all_b_pending_tables(db):
+    """S-004 item 6: RLS on every table B adds (0004 and 0005), like A's test_rls_enabled_on_new_tables.
+    The backend role bypasses RLS, so code still filters by user_id; RLS closes the REST API path."""
+    tables = ("documents", "document_chunks", "assessments", "assessment_submissions", "mastery_states",
+              "mastery_events")
+    rls = dict(db.execute(text("select relname, relrowsecurity from pg_class where relkind = 'r' "
+                               "and relname = any(:t)"), {"t": list(tables)}).all())
+    assert rls == {t: True for t in tables}
+
+
 def test_constraints_dedupe_cascade_and_cosine(db):
     user = uuid.uuid4()
     doc = Document(user_id=user, course_id="tpend", filename="a.pdf", sha256="a" * 64, byte_size=10, status="processing")
