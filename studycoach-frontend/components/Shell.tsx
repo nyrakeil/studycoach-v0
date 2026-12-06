@@ -34,7 +34,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       <header className="sticky top-0 z-30 border-b border-zinc-900 bg-zinc-950/70 backdrop-blur">
         <div className="mx-auto max-w-6xl px-4 py-3 flex items-center justify-between">
-          <Link href="/diagnose" className="flex items-center gap-3">
+          <Link href="/learn" className="flex items-center gap-3">
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-zinc-900/70 border border-zinc-800/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
               <Sparkles className="h-4 w-4" />
             </span>
@@ -45,7 +45,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <nav className="hidden md:flex items-center gap-2 rounded-2xl border border-zinc-900 bg-zinc-950/50 p-1">
-            <NavLink href="/diagnose" label="Diagnose" />
+            <NavLink href="/learn" label="Learn" />
+            <NavLink href="/diagnose" label="Diagnose (v0)" />
             <NavLink href="/patterns" label="Patterns" />
             <NavLink href="/drill" label="Drill" />
             <NavLink href="/profile" label="Profile" />

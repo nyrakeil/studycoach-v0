@@ -49,11 +49,14 @@ export default function InspectorPage() {
       setReady(true);
       try {
         setTraces((await fetchJson<TraceSummary[]>("/api/v1/traces?limit=50")) ?? []);
+        // Deep link from the learn page / profile: /inspector?trace=<id>
+        const linked = new URLSearchParams(window.location.search).get("trace");
+        if (linked) open(linked);
       } catch (e) {
         setErr(errorText(e, "Failed to load traces"));
       }
     })();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = useCallback(async (id: string) => {
     setErr(null);

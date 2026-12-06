@@ -4,6 +4,7 @@
 // history, concept mastery (from B's BKT engine) and the count of unverified
 // diagnoses. Rules: no percentage for "insufficient evidence"; when the mastery
 // engine is unavailable, say so instead of showing numbers.
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Card, Pill } from "@/components/UI";
@@ -134,6 +135,27 @@ export default function ProfilePage() {
                           )}
                         </div>
                       )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card title="Recent attempts" subtitle="Your last learn requests; open one to see every step the coach took.">
+              {(profile.recent_attempts ?? []).length === 0 ? (
+                <div className="text-sm text-zinc-500">
+                  No attempts yet. <Link href="/learn" className="underline">Start on the Learn page</Link>.
+                </div>
+              ) : (
+                <ul className="divide-y divide-zinc-900">
+                  {(profile.recent_attempts ?? []).map((a) => (
+                    <li key={a.attempt_id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                      <span className="text-zinc-400">{new Date(a.created_at).toLocaleString()}</span>
+                      <span className="flex-1 truncate font-mono text-xs">{a.misconception_id ?? a.concept_id ?? "—"}</span>
+                      <Pill tone={a.status === "failed" ? "bad" : a.status === "completed" ? "good" : "default"}>
+                        {a.status ?? "unknown"}
+                      </Pill>
+                      {a.trace_id && <Link href={`/inspector?trace=${a.trace_id}`} className="text-xs underline">trace</Link>}
                     </li>
                   ))}
                 </ul>
