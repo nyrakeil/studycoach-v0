@@ -47,7 +47,8 @@ class Settings(BaseSettings):
     # Embeddings (D-007, B-013). "fastembed" = local ONNX model; "hash" = deterministic
     # test/dev embedder with no model download (refused when ENVIRONMENT=production).
     embedding_provider: str = Field(default="fastembed", alias="EMBEDDING_PROVIDER")
-    embedding_model: str = Field(default="BAAI/bge-small-en-v1.5", alias="EMBEDDING_MODEL")
+    # D-049: int8 bge-small, 384 dims; chunks record this ID; fits the 512 MB / 0.1 CPU instance
+    embedding_model: str = Field(default="Xenova/bge-small-en-v1.5-int8", alias="EMBEDDING_MODEL")
     embedding_cache_dir: str | None = Field(default=None, alias="EMBEDDING_CACHE_DIR")
     embedding_batch_size: int = Field(default=1, alias="EMBEDDING_BATCH_SIZE")  # 1 = lowest peak RAM (B-003)
     embedding_threads: int = Field(default=1, alias="EMBEDDING_THREADS")

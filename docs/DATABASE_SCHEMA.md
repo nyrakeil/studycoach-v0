@@ -134,7 +134,7 @@ document_chunks(id uuid PK, document_id uuid not null FK documents ON DELETE CAS
   -- add HNSW (embedding vector_cosine_ops) if p95 search latency > 300 ms (D-008)
 ```
 
-`embedding_model` records the model identity (e.g. `BAAI/bge-small-en-v1.5`) and `embedding_dim` the dimension. Changing either needs a new migration (vector column type, plus any index) and a re-embedding job. Never mix models: queries filter on `embedding_model`.
+`embedding_model` records the model identity (default `Xenova/bge-small-en-v1.5-int8`, D-049) and `embedding_dim` the dimension. Changing either needs a new migration (vector column type, plus any index) and a re-embedding job. Never mix models: queries filter on `embedding_model`.
 
 ### 2.4 Assessment and mastery — owner B (migration 0005)
 

@@ -4,9 +4,12 @@ Embedding module (B-013; D-007). The ONLY module that imports the embedding libr
 (ARCHITECTURE §2 dependency rules).
 
 Providers (setting EMBEDDING_PROVIDER):
-  fastembed  BAAI/bge-small-en-v1.5 via ONNX on CPU, 384 dims. The model is downloaded at
-             BUILD time into EMBEDDING_CACHE_DIR (B-003: cold start ~12 s, query p95 0.29 s,
-             steady RSS ~264 MB on 512 MB / 0.1 CPU). Loaded lazily on first use.
+  fastembed  default `Xenova/bge-small-en-v1.5-int8` (D-049): bge-small-en-v1.5 as a dynamic-int8
+             ONNX export (Xenova/bge-small-en-v1.5, onnx/model_quantized.onnx, CLS pooling), 384
+             dims, registered with fastembed as a custom model on first load. Integrated benchmark
+             (local Docker, 512 MB / 0.1 CPU, n=1): peak RSS 278 MB vs 369 MB for the fp model.
+             Download it at BUILD time into EMBEDDING_CACHE_DIR (`python -m app.knowledge.fetch_model`).
+             Loaded lazily on first use. Any fastembed model name also works (e.g. BAAI/bge-small-en-v1.5).
   hash       deterministic bag-of-words hashing, 384 dims, no download. For tests and local
              dev only; refused when ENVIRONMENT=production. Its vectors are NOT comparable
              with fastembed vectors: every chunk records embedding_model and retrieval
@@ -32,6 +35,33 @@ logger = logging.getLogger(__name__)
 BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 HASH_MODEL_ID = "hash-bow-v1"
 DIM = 384
+
+# Models fastembed does not ship, registered on first load. The ID is what chunks record in
+# embedding_model, so it names the exact weights (int8), not just the repository (D-049).
+BGE_INT8_MODEL_ID = "Xenova/bge-small-en-v1.5-int8"
+CUSTOM_MODELS: dict[str, dict] = {
+    BGE_INT8_MODEL_ID: {"hf": "Xenova/bge-small-en-v1.5", "model_file": "onnx/model_quantized.onnx",
+                        "pooling": "CLS", "normalization": True,
+                        "description": "bge-small-en-v1.5, dynamic int8 ONNX export (Xenova)"},
+}
+_register_lock = threading.Lock()
+
+
+def register_custom_model(model_id: str) -> bool:
+    """Register model_id with fastembed if it is one of CUSTOM_MODELS (idempotent). Returns True
+    for a custom model. Imports fastembed, so call it only where the model is about to load."""
+    spec = CUSTOM_MODELS.get(model_id)
+    if spec is None:
+        return False
+    from fastembed import TextEmbedding
+    from fastembed.common.model_description import ModelSource, PoolingType
+
+    with _register_lock:
+        if not any(m["model"].lower() == model_id.lower() for m in TextEmbedding.list_supported_models()):
+            TextEmbedding.add_custom_model(model=model_id, pooling=PoolingType[spec["pooling"]],
+                                           normalization=spec["normalization"], sources=ModelSource(hf=spec["hf"]),
+                                           dim=DIM, model_file=spec["model_file"], description=spec["description"])
+    return True
 
 
 class EmbeddingUnavailable(RuntimeError):
@@ -95,6 +125,7 @@ class FastEmbedEmbedder:
                     try:
                         from fastembed import TextEmbedding  # heavy import (~1 s per CPU-second)
 
+                        register_custom_model(self.model_id)
                         self._model = TextEmbedding(model_name=self.model_id, cache_dir=self._cache_dir,
                                                     threads=self._threads)
                     except Exception as e:  # missing model files, ONNX errors, out of memory

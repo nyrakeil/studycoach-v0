@@ -18,7 +18,7 @@ from sqlalchemy.sql import func
 
 from app.database import Base
 
-EMBEDDING_DIM = 384  # D-007: BAAI/bge-small-en-v1.5
+EMBEDDING_DIM = 384  # D-007/D-049: bge-small-en-v1.5 (int8 export by default)
 
 
 # ---- taxonomy (migration 0002) -------------------------------------------------------------
