@@ -62,7 +62,7 @@ export default function StudyPage() {
                 )}
               </div>
               <div className="flex gap-3 pt-2">
-                <Link href="/diagnose" className="text-zinc-200 underline underline-offset-4">Ask a question</Link>
+                <Link href="/learn" className="text-zinc-200 underline underline-offset-4">Ask a question</Link>
                 <Link href="/practice" className="text-zinc-200 underline underline-offset-4">Practice</Link>
               </div>
             </div>
