@@ -37,6 +37,10 @@ from eval.datasets import Dataset, DatasetError, load
 RESULTS_DIR = Path(__file__).parent / "results"
 NEEDS_LLM = {"grading", "qa"}
 NEEDS_DB = {"retrieval", "qa"}
+# ---- A section: diagnosis calls the real LLM and reads the taxonomy (and retrieves) from the DB ----
+NEEDS_LLM |= {"diagnosis"}
+NEEDS_DB |= {"diagnosis"}
+# ---- end A section ----
 
 
 USAGE_LOGGER = "app.llm.usage"  # A's shared LLM service: one record per API response, repairs included (D-048)

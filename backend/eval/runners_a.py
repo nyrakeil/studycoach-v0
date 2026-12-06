@@ -127,6 +127,17 @@ def raw_label(d) -> str:
     return "abstain"
 
 
+def _retriever(ctx, course_id: str) -> Optional[Callable[[str], Any]]:
+    """ctx.retrieve if the caller bound one; else B's public retrieve() for the eval user."""
+    r = getattr(ctx, "retrieve", None)
+    if r is not None:
+        return r
+    if getattr(ctx, "db", None) is None or getattr(ctx, "user_id", None) is None:
+        return None
+    from app.knowledge.retrieval import retrieve
+    return lambda q: retrieve(ctx.db, user_id=ctx.user_id, course_id=course_id, query=q, k=ctx.k)
+
+
 def run_diagnosis(ds, items: list[dict], cfg, ctx) -> dict:
     """Diagnosis vs human gold, with ability and gating reported separately:
 
@@ -146,9 +157,9 @@ def run_diagnosis(ds, items: list[dict], cfg, ctx) -> dict:
 
     if not cfg.taxonomy:
         raise NotApplicable(A2_NOT_COMPARABLE)
-    retrieve = getattr(ctx, "retrieve", None)
+    retrieve = _retriever(ctx, ds.course_id)
     if cfg.retrieval and retrieve is None:
-        raise NotApplicable("config needs retrieval: ctx.retrieve not provided")
+        raise NotApplicable("config needs retrieval: no DB session / eval user (--user-id) to retrieve with")
     records, lat = [], []
     for it in items:
         def call():
@@ -178,7 +189,9 @@ def run_diagnosis(ds, items: list[dict], cfg, ctx) -> dict:
         "false_confirmation_rate": _rate([r["status"] == "confirmed" for r in not_misc]),
         "unsupported_confirmation_rate": _rate([not r["n_evidence"] for r in confirmed]),
         "abstention_rate": _rate([r["pred"] == "abstain" for r in ok]),
-        "human_human_kappa": {"kappa": _kappa([p[0] for p in pairs], [p[1] for p in pairs]), "n": len(pairs)},
+        # Reported only when an item really carries two independent labels (descoped for 1.0: none do).
+        "human_human_kappa": ({"kappa": _kappa([p[0] for p in pairs], [p[1] for p in pairs]), "n": len(pairs)}
+                              if pairs else {"not_available": "no double-annotated items"}),
         "needs_adjudication": sum(1 for r in records if r["gold"] is None),
         "latency_p50_s": sorted(lat)[len(lat) // 2] if lat else None,
         "failure_rate": _rate([r["error"] is not None for r in records]),

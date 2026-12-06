@@ -130,3 +130,40 @@ def test_register_uses_b_registry_shape():
     ra.register(lambda ds, configs, fn: seen.append((ds, tuple(configs), fn.__name__)))
     assert ("diagnosis", ("C2", "A1", "A3", "A4"), "run_diagnosis") in seen
     assert {s[0] for s in seen} == {"diagnosis", "recurrence", "policy"}
+
+
+def test_a_runners_are_registered_in_b_registry():
+    from eval import runners
+    for c in ra.DIAGNOSIS_CONFIGS:
+        assert runners.get_runner("diagnosis", c) is ra.run_diagnosis
+    assert runners.get_runner("diagnosis", "A2") is None       # not comparable: reported not_available
+    assert runners.get_runner("recurrence", "A1") is ra.run_recurrence
+    assert runners.get_runner("policy", "C2") is ra.run_policy
+
+
+def test_harness_refuses_diagnosis_without_live_and_db(tmp_path):
+    """Diagnosis makes real LLM calls and reads the taxonomy: never run silently without --live / DB."""
+    import yaml
+
+    from eval import harness
+    assert "diagnosis" in harness.NEEDS_LLM and "diagnosis" in harness.NEEDS_DB
+    p = tmp_path / "diag.yaml"
+    p.write_text(yaml.safe_dump({"kind": "diagnosis", "course_id": "llm", "items": _diag_items()}), encoding="utf-8")
+    assert harness.main(["--dataset", str(p)]) == 2              # --user-id required
+
+
+def test_retriever_falls_back_to_b_retrieve_for_the_eval_user(monkeypatch):
+    from app.knowledge import retrieval
+    seen = {}
+    monkeypatch.setattr(retrieval, "retrieve", lambda db, **kw: seen.update(kw) or RET)
+    user = uuid.uuid4()
+    r = ra._retriever(NS(db=object(), user_id=user, k=3), "llm")
+    assert r("q") is RET and seen == {"user_id": user, "course_id": "llm", "query": "q", "k": 3}
+    assert ra._retriever(NS(db=None, user_id=user, k=3), "llm") is None
+
+
+def test_no_kappa_claim_without_double_annotation(stub_llm):
+    llm_stub.register("diagnosis", {"verdict": "no_error", "confidence": 0.9, "rationale": "r"})
+    items = [{"id": "s1", "split": "dev", "question": "q", "student_answer": "a", "labels": {"A": "none"}}]
+    m = ra.run_diagnosis(DS, items, cfg("C2"), NS(db=None, retrieve=lambda q: RET))["metrics"]
+    assert m["human_human_kappa"] == {"not_available": "no double-annotated items"}
