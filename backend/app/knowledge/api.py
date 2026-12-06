@@ -64,7 +64,9 @@ async def upload_document(background: BackgroundTasks, file: UploadFile, course_
         out = ingestion.get_document(db, user_id=user_id, document_id=accepted.document.id)
         return JSONResponse(status_code=200, content=out.model_dump(mode="json"))
     out = ingestion.to_out(accepted.document)
-    background.add_task(ingestion.run_ingestion_task, accepted.document.id, user_id, accepted.data)
+    # PdfPayload: the task drops the bytes after extraction although BackgroundTasks keeps its args (D-038)
+    background.add_task(ingestion.run_ingestion_task, accepted.document.id, user_id,
+                        ingestion.PdfPayload(accepted.data))
     return out
 
 

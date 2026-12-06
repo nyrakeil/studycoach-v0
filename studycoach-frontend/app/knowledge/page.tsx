@@ -81,7 +81,7 @@ export default function KnowledgePage() {
   return (
     <Shell>
       <div className="space-y-6">
-        <Card title="Knowledge base" subtitle="Upload course PDFs (max 20 MB, 300 pages). Answers and practice items are grounded only in your documents.">
+        <Card title="Knowledge base" subtitle="Upload course PDFs (max 20 MB, 100 pages). Answers and practice items are grounded only in your documents.">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="text-sm text-zinc-300 file:mr-3 file:rounded-xl file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-100" />
             <Button onClick={upload} disabled={busy}>{busy ? "Uploading…" : "Upload PDF"}</Button>

@@ -407,6 +407,20 @@ Decision:
 - **Grading gold.** Gold is the adjudicated `gold` field, or the unanimous label. Items that still need adjudication are counted and excluded. Human–human κ (S-043) is reported separately from LLM-vs-gold agreement.
 - **No fabricated data.** Results files are only written by the harness. The tests use temporary directories and fixture data, never `eval/results/`.
 
+**D-038 · 2026-12-06 · Accepted (B) — Integration follow-ups in B's code, and ingestion hardening for the 512 MB / 0.1 CPU instance (INTEGRATION_PLAN §2.10, §3, §6, §8.2). Supersedes the interim auth and rate-limit parts of D-035 and the token-counting line of D-037.**
+- **Shared standards (§3).** B's routes use A's `app.core.ratelimit.rate_limited_user_id`: uploads → `"uploads"`, submissions → `"submissions"`, `GET /practice/next` → `"practice"` (same numbers: 10/day, 20/10 min, 20/10 min). B's `SlidingWindowLimiter`/`limited()` and the fail-closed auth fallback are deleted; A's `get_current_user` is the only one. B's `HTTPException(detail={code, message})` errors are lifted into A's envelope unchanged.
+- **Eval (§6).** `TokenCounter` reads `record.llm_usage` from the `app.llm.usage` logger (one record per API response, repairs included). `eval/datasets.py` validates A's kinds via `REQUIRED.update(runners_a.A_REQUIRED)` in an A section. Registering A's runners in `eval/runners.py` stays with A.
+- **Test DB.** `pg_engine` calls `tests.db_safety.require_disposable_db` first (D-045). `b_pending_schema` applies every pending revision (A's 0003/0006 too) and uses the `misconceptions` stand-in only when 0003 is not available.
+- **Ingestion (§8.2):**
+  1. `MAX_PDF_PAGES` default **100** (≈4.9 s/page at 0.1 CPU ≈ 8 min); was 300 (≈24 min).
+  2. **Heartbeat.** Embeddings run in groups of 16 chunks (≈30 s at 0.1 CPU). After each group `updated_at` is bumped with `WHERE status='processing'`, so `expire_stale` (15 min) never expires a live ingest. If the heartbeat matches no row (expired or deleted meanwhile), the ingest stops.
+  3. **Conditional final write.** Chunks are inserted in batches of 64 inside one transaction that ends with `UPDATE … SET status='ready' WHERE status='processing'`. If no row matches, the transaction is rolled back and the other state wins, so there is no failed → ready flip. Failure writes are conditional the same way and never overwrite an expiry.
+  4. **One ingestion at a time per process** (`threading.BoundedSemaphore(1)`). Queued uploads stay `processing` and heartbeat every 60 s while they wait; a queued document that was deleted or expired is not ingested.
+  5. **PDF bytes dropped after extraction.** The background task gets a `PdfPayload` that hands the bytes over once (BackgroundTasks keeps its args alive until the task ends). Queued uploads still hold their bytes (≤ `MAX_UPLOAD_MB` each); the upload rate limit bounds this.
+- *Limits:* single worker only (as D-043). A queued task occupies a threadpool thread while it waits. A restart loses queued and running ingests; expiry then marks them failed and the user re-uploads. Render's free-tier spin-down can do the same.
+- *Docs:* BLUEPRINT §8.5 (B's section) updated. The 413 row in API_CONTRACTS §1.1 still says "> 300 pages" and needs A's edit (shared table).
+- *Alternatives:* deriving the stale cutoff from `page_count` (rejected: it doesn't detect a dead ingest any sooner); `SELECT … FOR UPDATE` before the final write (rejected: the conditional UPDATE is simpler and doesn't hold a lock across the insert).
+
 ## Open questions
 
 | # | Question | Owner | Resolve by |

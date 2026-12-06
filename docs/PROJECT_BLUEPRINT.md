@@ -300,7 +300,7 @@ Interfaces are canonical in [API_CONTRACTS §4](API_CONTRACTS.md#4-shared-intern
 ### 8.5 Retrieval and grounding (B)
 
 - Ingestion:
-  - PDF ≤ 20 MB and ≤ 300 pages; text extracted per page with `pypdf`.
+  - PDF ≤ 20 MB and ≤ 100 pages on the free tier (`MAX_PDF_PAGES`, ≈8 min of ingestion at 0.1 CPU; D-038); text extracted per page with `pypdf`.
   - Page-aware chunks of about 500–800 tokens with about 100 tokens of overlap. Chunks never cross a document and keep `page_start` and `page_end`.
   - SHA-256 deduplication per user.
 - Embedding model chosen in B-003 ([D-007](DECISIONS.md)). Candidate: FastEmbed `BAAI/bge-small-en-v1.5`, 384 dimensions.

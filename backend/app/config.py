@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     retrieval_tau2: float = Field(default=0.50, alias="RETRIEVAL_TAU2")
     # Upload limits (BLUEPRINT §8.5, §10)
     max_upload_mb: int = Field(default=20, alias="MAX_UPLOAD_MB")
-    max_pdf_pages: int = Field(default=300, alias="MAX_PDF_PAGES")
+    max_pdf_pages: int = Field(default=100, alias="MAX_PDF_PAGES")  # free tier: ~4.9 s/page at 0.1 CPU (D-038)
     max_documents_per_user: int = Field(default=20, alias="MAX_DOCUMENTS_PER_USER")
 
 

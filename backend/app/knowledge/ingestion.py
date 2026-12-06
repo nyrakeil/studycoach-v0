@@ -10,6 +10,21 @@ Two phases:
      page-aware chunks, injection screening, embeddings, one transaction that inserts all
      chunks and sets status=ready, or rolls them back and sets status=failed(error_code).
 
+Hardening for the 512 MB / 0.1 CPU instance (INTEGRATION_PLAN §8.2, D-038):
+  - one ingestion at a time per process (_INGEST_SLOT); queued ones stay 'processing' and
+    heartbeat while they wait, so the stale check cannot expire them;
+  - the PDF bytes are dropped right after text extraction (PdfPayload.take());
+  - embeddings are computed in groups of HEARTBEAT_CHUNKS; after each group updated_at is
+    bumped (only WHERE status='processing'), so a live ingest is never marked stale, and an
+    ingest whose document was expired or deleted meanwhile stops early;
+  - chunks are inserted in batches of INSERT_BATCH inside the one final transaction, which ends
+    with a conditional UPDATE ... WHERE status='processing'. If the document is no longer
+    processing (expired, deleted), the chunks are rolled back and the other state wins: no
+    failed -> ready flip. Failure writes are conditional the same way.
+  - Limitation: queued tasks occupy a threadpool thread while waiting and hold their bytes
+    (<= MAX_UPLOAD_MB each); the upload rate limit bounds this. Lost on restart: expiry marks
+    them failed and the user re-uploads.
+
 Uploaded PDFs are untrusted data: their text only ever reaches an LLM inside delimited
 <course_material> blocks, and flagged chunks are quarantined (screening.py).
 """
@@ -19,12 +34,13 @@ import hashlib
 import io
 import logging
 import re
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Callable, Optional, Union
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -37,6 +53,10 @@ from app.knowledge.screening import screen_text
 logger = logging.getLogger(__name__)
 
 STALE_PROCESSING = timedelta(minutes=15)  # D-031 #9
+HEARTBEAT_CHUNKS = 16      # chunks per embedding group; ~30 s at 0.1 CPU, far below STALE_PROCESSING
+INSERT_BATCH = 64          # chunk rows per INSERT inside the final transaction
+QUEUE_HEARTBEAT_S = 60.0   # how often a queued ingestion refreshes updated_at while it waits
+_INGEST_SLOT = threading.BoundedSemaphore(1)  # process-wide: one ingestion embeds at a time (D-038)
 _FILENAME_BAD = re.compile(r"[\x00-\x1f\x7f/\\]+")
 
 
@@ -53,6 +73,26 @@ class AcceptedUpload:
     document: Document
     created: bool          # False = duplicate of an existing document (200, nothing to ingest)
     data: bytes
+
+
+class PdfPayload:
+    """Holds upload bytes for the background task. take() hands them over once and drops the
+    reference, so they can be freed after extraction even though BackgroundTasks keeps its args."""
+
+    __slots__ = ("_data",)
+
+    def __init__(self, data: bytes):
+        self._data: Optional[bytes] = data
+
+    def take(self) -> bytes:
+        data, self._data = self._data, None
+        if data is None:
+            raise RuntimeError("PDF payload already consumed")
+        return data
+
+    @property
+    def consumed(self) -> bool:
+        return self._data is None
 
 
 def safe_filename(name: Optional[str]) -> str:
@@ -117,65 +157,127 @@ def extract_pages(data: bytes) -> list[str]:
     return [(p.extract_text() or "") for p in reader.pages]
 
 
-def _fail(db: Session, document_id: UUID, user_id: UUID, code: str) -> None:
-    db.rollback()
-    db.execute(update(Document).where(Document.id == document_id, Document.user_id == user_id)
-               .values(status="failed", error_code=code, updated_at=func.now()))
+def _processing(document_id: UUID, user_id: UUID):
+    return (Document.id == document_id, Document.user_id == user_id, Document.status == "processing")
+
+
+def _status_of(db: Session, document_id: UUID, user_id: UUID) -> str:
+    st = db.scalar(select(Document.status).where(Document.id == document_id, Document.user_id == user_id))
+    return st or "missing"
+
+
+def heartbeat(db: Session, document_id: UUID, user_id: UUID) -> bool:
+    """Bump updated_at of a document that is still processing (own short transaction).
+    False = it is no longer processing (expired, deleted): the caller stops."""
+    res = db.execute(update(Document).where(*_processing(document_id, user_id)).values(updated_at=func.now()))
     db.commit()
+    return bool(res.rowcount)
 
 
-def ingest_document(db: Session, *, document_id: UUID, user_id: UUID, data: bytes, embedder: Embedder) -> str:
+def _fail(db: Session, document_id: UUID, user_id: UUID, code: str) -> str:
+    """processing -> failed(code). Never overwrites a state another actor already set. Returns the final status."""
+    db.rollback()
+    res = db.execute(update(Document).where(*_processing(document_id, user_id))
+                     .values(status="failed", error_code=code, updated_at=func.now()))
+    db.commit()
+    return "failed" if res.rowcount else _status_of(db, document_id, user_id)
+
+
+def ingest_document(db: Session, *, document_id: UUID, user_id: UUID, data: Union[bytes, PdfPayload],
+                    embedder: Embedder) -> str:
     """Phase 2. Returns the final status. Never raises for expected failures (they become status=failed)."""
     doc = db.scalar(select(Document).where(Document.id == document_id, Document.user_id == user_id))
     if doc is None or doc.status != "processing":
         return doc.status if doc else "missing"
+    course_id = doc.course_id
+    if not heartbeat(db, document_id, user_id):  # it may have waited in the queue
+        return _status_of(db, document_id, user_id)
     try:
-        pages = extract_pages(data)
+        pdf = data.take() if isinstance(data, PdfPayload) else data
+        data = None  # type: ignore[assignment]
+        pages = extract_pages(pdf)
     except Exception:
         logger.warning("pdf parse failed for document %s", document_id)
-        _fail(db, document_id, user_id, "parse_failed")
-        return "failed"
+        return _fail(db, document_id, user_id, "parse_failed")
+    finally:
+        pdf = None  # drop the bytes before the long embedding phase (§8.2)
     chunks = chunk_pages(pages)
     if not chunks:
-        _fail(db, document_id, user_id, "no_text")  # e.g. a scanned PDF: no OCR in the MVP
-        return "failed"
+        return _fail(db, document_id, user_id, "no_text")  # e.g. a scanned PDF: no OCR in the MVP
+    page_count = len(pages)
+    del pages
     screens = [screen_text(c.content) for c in chunks]
+
+    vectors: list[list[float]] = []
+    for i in range(0, len(chunks), HEARTBEAT_CHUNKS):
+        try:
+            # Quarantined chunks are embedded too: embedding_model/dim are NOT NULL (D-031 #10).
+            vectors.extend(embedder.embed_documents([c.content for c in chunks[i:i + HEARTBEAT_CHUNKS]]))
+        except EmbeddingUnavailable:
+            return _fail(db, document_id, user_id, "embedding_failed")
+        if not heartbeat(db, document_id, user_id):
+            logger.info("document %s is no longer processing; ingestion abandoned", document_id)
+            return _status_of(db, document_id, user_id)
+
     try:
-        # Quarantined chunks are embedded too: embedding_model/dim are NOT NULL (D-031 #10).
-        vectors = embedder.embed_documents([c.content for c in chunks])
-    except EmbeddingUnavailable:
-        _fail(db, document_id, user_id, "embedding_failed")
-        return "failed"
-    try:
-        for c, sc, vec in zip(chunks, screens, vectors):
-            db.add(DocumentChunk(document_id=document_id, user_id=user_id, course_id=doc.course_id,
-                                 chunk_index=c.chunk_index, page_start=c.page_start, page_end=c.page_end,
-                                 content=c.content, token_count=c.token_count, embedding=vec,
-                                 embedding_model=embedder.model_id, embedding_dim=embedder.dim,
-                                 quarantined=sc.quarantined, screening_flags=list(sc.flags)))
-        doc.status, doc.error_code, doc.page_count = "ready", None, len(pages)
-        doc.updated_at = datetime.now(timezone.utc)
+        rows = ({"document_id": document_id, "user_id": user_id, "course_id": course_id,
+                 "chunk_index": c.chunk_index, "page_start": c.page_start, "page_end": c.page_end,
+                 "content": c.content, "token_count": c.token_count, "embedding": vec,
+                 "embedding_model": embedder.model_id, "embedding_dim": embedder.dim,
+                 "quarantined": sc.quarantined, "screening_flags": list(sc.flags)}
+                for c, sc, vec in zip(chunks, screens, vectors))
+        batch: list[dict] = []
+        for row in rows:
+            batch.append(row)
+            if len(batch) >= INSERT_BATCH:
+                db.execute(insert(DocumentChunk), batch)
+                batch = []
+        if batch:
+            db.execute(insert(DocumentChunk), batch)
+        res = db.execute(update(Document).where(*_processing(document_id, user_id))
+                         .values(status="ready", error_code=None, page_count=page_count, updated_at=func.now()))
+        if res.rowcount != 1:  # expired or deleted meanwhile: that state wins, our chunks go
+            db.rollback()
+            logger.info("document %s changed state during ingestion; chunks discarded", document_id)
+            return _status_of(db, document_id, user_id)
         db.commit()
     except Exception:
         logger.exception("storing chunks failed for document %s", document_id)
-        _fail(db, document_id, user_id, "storage_failed")
-        return "failed"
+        return _fail(db, document_id, user_id, "storage_failed")
     return "ready"
 
 
-def run_ingestion_task(document_id: UUID, user_id: UUID, data: bytes) -> None:
-    """Background-task entry point: own session, own embedder (FastAPI BackgroundTasks)."""
+def acquire_ingest_slot(still_wanted: Callable[[], bool], poll_s: Optional[float] = None) -> bool:
+    """Wait for the process-wide ingestion slot. While waiting, call still_wanted() every poll_s
+    (default QUEUE_HEARTBEAT_S; it heartbeats the document); give up when it returns False.
+    True = slot held: the caller must release it."""
+    poll = QUEUE_HEARTBEAT_S if poll_s is None else poll_s
+    while not _INGEST_SLOT.acquire(timeout=poll):
+        if not still_wanted():
+            return False
+    return True
+
+
+def run_ingestion_task(document_id: UUID, user_id: UUID, data: Union[bytes, PdfPayload]) -> None:
+    """Background-task entry point: own session, own embedder (FastAPI BackgroundTasks).
+    Only one runs at a time per process; the others wait as 'processing' (D-038)."""
     from app.database import SessionLocal
     from app.knowledge.embeddings import get_embedder
 
     db = SessionLocal()
     try:
-        try:
-            embedder = get_embedder()
-        except EmbeddingUnavailable:
-            _fail(db, document_id, user_id, "embedding_failed")
+        if not acquire_ingest_slot(lambda: heartbeat(db, document_id, user_id)):
+            logger.info("document %s left 'processing' while queued; not ingested", document_id)
             return
-        ingest_document(db, document_id=document_id, user_id=user_id, data=data, embedder=embedder)
+        try:
+            try:
+                embedder = get_embedder()
+            except EmbeddingUnavailable:
+                _fail(db, document_id, user_id, "embedding_failed")
+                return
+            ingest_document(db, document_id=document_id, user_id=user_id, data=data, embedder=embedder)
+        finally:
+            _INGEST_SLOT.release()
     finally:
         db.close()
 
