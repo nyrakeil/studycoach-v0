@@ -1,9 +1,14 @@
 # Owner: B
 """
-Whole-app benchmark entry point (B-003 rerun): the real FastAPI app from backend/main.py with
-  - a bench-only auth override (A's v1 auth is not merged; B's endpoints fail closed otherwise),
-    gated by BENCH_ENABLE=1 and a shared secret header X-Bench-Token (BENCH_TOKEN),
+Whole-app benchmark entry point (B-003 rerun; integrated run INTEGRATION_PLAN §8.1): the real
+FastAPI app from backend/main.py (both engines, after the merge of A's PR #2) with
+  - a bench-only auth override (no Supabase token can be minted locally), gated by
+    BENCH_ENABLE=1 and a shared secret header X-Bench-Token (BENCH_TOKEN),
   - /bench/mem and /bench/reset for memory readings from inside the process,
+  - /bench/learn: A's orchestrator (run_learn) with a STUBBED LLM over B's real retrieval,
+    citations, mastery, graph and assessment generation and A's real memory and trace writes.
+    POST /api/v1/learn is not wired yet (wiring PR, INTEGRATION_PLAN §5.7); the attempt row is
+    not written (record_attempt returns a fresh id), everything else is the real code path,
   - an embedding variant (eval/bench/variants.py) selected by BENCH_VARIANT.
 
 NEVER deploy this to production: it refuses to start when ENVIRONMENT=production. Use it only
@@ -95,6 +100,7 @@ import main  # noqa: E402  the real app, all routers
 
 from fastapi import Depends, Header, HTTPException  # noqa: E402
 
+from app.core.auth import CurrentUser  # noqa: E402
 from app.learning import http  # noqa: E402
 
 variants.patch_embedder(VARIANT["session"])
@@ -106,8 +112,8 @@ def _check(x_bench_token: str = Header(default="")) -> None:
         raise HTTPException(status_code=401, detail={"code": "unauthenticated", "message": "bench token required"})
 
 
-def bench_user(_: None = Depends(_check)) -> dict:
-    return {"user_id": BENCH_USER_ID}
+def bench_user(_: None = Depends(_check)) -> CurrentUser:
+    return CurrentUser(user_id=BENCH_USER_ID, role="authenticated")
 
 
 app = main.app
@@ -134,3 +140,80 @@ def bench_reset() -> dict:
         ok = False
     SAMPLER.reset()
     return {"hwm_reset": ok}
+
+
+# --- stubbed /learn (bench only) -----------------------------------------------------------------
+
+def _first_chunk(blocks) -> str | None:
+    return next((b.label.split(":", 1)[1] for b in blocks if b.kind == "course_material"), None)
+
+
+def _stub_llm() -> None:
+    """No network: canned, schema-valid replies that cite the retrieved chunks."""
+    from app.llm import client as llm_client
+    from app.stubs import llm as stub
+
+    def diagnosis(blocks):
+        cid = _first_chunk(blocks)
+        if cid is None:
+            return {"verdict": "unclear", "confidence": 0.2, "rationale": "bench stub: no material"}
+        return {"verdict": "misconception", "concept_id": "llm.sdpa", "misconception_id": "llm.sdpa.scaling_for_efficiency",
+                "confidence": 0.9, "rationale": "bench stub", "evidence_chunk_ids": [cid]}
+
+    def explanation(blocks):
+        cid = _first_chunk(blocks)
+        return {"text": "Bench stub explanation of the scaling factor.",
+                "citations": [{"chunk_id": cid}] if cid else []}
+
+    def item(blocks):
+        return {"kind": "short_answer", "question": "Why is the dot product scaled by sqrt(d_k)?",
+                "expected_answer": "bench stub", "rubric": ["mentions softmax saturation"],
+                "source_chunk_ids": [_first_chunk(blocks)]}
+
+    stub.reset()
+    stub.register("diagnosis", diagnosis)
+    stub.register("explanation", explanation)
+    stub.register("assessment_generate", item)
+    llm_client.call_structured = stub.call_structured  # A's diagnosis/explain and B's ports resolve it per call
+
+
+_stub_llm()
+
+
+def _learn_services():
+    from app.intelligence.orchestrator import LearnServices
+    from app.intelligence import memory, traces
+    from app.knowledge import graph, grounding, retrieval
+    from app.learning import assessment, mastery
+
+    return LearnServices(
+        retrieve=lambda db, **kw: retrieval.retrieve(db, **kw),
+        validate_citations=grounding.validate_citations,
+        get_mastery=mastery.get_mastery,
+        weak_prerequisites=graph.weak_prerequisites,
+        generate_assessment=assessment.generate,
+        record_attempt=lambda db, **kw: uuid.uuid4(),  # attempts row not written (endpoint not wired yet)
+        record_observation=memory.record_observation,
+        learner_misconceptions=memory.learner_misconceptions,
+        new_trace=lambda db, **kw: traces.TraceRecorder(db, **kw),
+    )
+
+
+from app.contracts.orchestration import LearnRequest  # noqa: E402
+
+
+@app.post("/bench/learn", dependencies=[Depends(_check)], include_in_schema=False)
+def bench_learn(req: LearnRequest) -> dict:
+    from app.database import SessionLocal
+    from app.intelligence.orchestrator import run_learn
+
+    db = SessionLocal()
+    t = time.perf_counter()
+    try:
+        out = run_learn(db, user_id=BENCH_USER_ID, req=req, svc=_learn_services())
+        return {"latency_s": round(time.perf_counter() - t, 3), "status": out.status,
+                "grounding": out.grounding.status, "diagnosis": out.diagnosis.status,
+                "intervention": out.intervention.type, "assessment": out.assessment is not None}
+    finally:
+        db.close()
+

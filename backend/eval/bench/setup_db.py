@@ -1,14 +1,14 @@
 # Owner: B
 """
-Prepare a THROWAWAY benchmark database: alembic upgrade head (0001, 0002), B's pending 0004
-(documents/document_chunks, until A's 0003 lands; migrations/pending/README.md) and the llm
-taxonomy. Idempotent. Refuses ENVIRONMENT=production and needs BENCH_ENABLE=1.
+Prepare a THROWAWAY benchmark database: the full chain 0001-0006 (migrations/versions plus
+migrations/pending, which holds A's 0003/0006 and B's 0004/0005 until the S-004 migration PR)
+and the llm taxonomy (concepts + misconceptions). Idempotent. Refuses ENVIRONMENT=production
+and needs BENCH_ENABLE=1. Never point it at a shared or production database.
 
     BENCH_ENABLE=1 DATABASE_URL=... python -m eval.bench.setup_db
 """
 from __future__ import annotations
 
-import importlib.util
 import os
 from pathlib import Path
 
@@ -23,29 +23,20 @@ def main() -> int:
 
     from alembic import command
     from alembic.config import Config
-    from alembic.migration import MigrationContext
-    from alembic.operations import Operations
-    from sqlalchemy import inspect
 
-    from app.database import SessionLocal, engine
-    from app.knowledge.concepts import load_concepts
+    from app.database import SessionLocal
+    from app.knowledge import concepts
     from app.knowledge.taxonomy_loader import sync_taxonomy
 
-    command.upgrade(Config(str(BACKEND / "alembic.ini")), "head")
-    with engine.begin() as conn:
-        if "documents" not in inspect(conn).get_table_names():
-            spec = importlib.util.spec_from_file_location(
-                "pending_0004", BACKEND / "migrations" / "pending" / "0004_documents_vectors.py")
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            with Operations.context(MigrationContext.configure(conn)):
-                mod.upgrade()
-            print("applied pending 0004_documents_vectors")
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("version_locations", f"{BACKEND / 'migrations' / 'versions'} {BACKEND / 'migrations' / 'pending'}")
+    command.upgrade(cfg, "head")
     db = SessionLocal()
     try:
-        report = sync_taxonomy(db, load_concepts("llm"))
+        mis_path = concepts.taxonomy_path("llm", "misconceptions")
+        report = sync_taxonomy(db, concepts.load_concepts("llm"), concepts.read_yaml(mis_path))
         db.commit()
-        print(f"taxonomy: {report}")
+        print(f"taxonomy: {report.summary()}")
     finally:
         db.close()
     return 0
