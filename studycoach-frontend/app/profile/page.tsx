@@ -176,7 +176,7 @@ export default function ProfilePage() {
               )}
             </Card>
 
-            <Card title="Concept mastery" subtitle="Estimated from graded check-question and practice answers with Bayesian Knowledge Tracing (uncalibrated parameters). An estimate needs 3 graded answers on at least 2 different questions.">
+            <Card title="Concept mastery" subtitle="Estimated from graded check-question and practice answers with Bayesian Knowledge Tracing (uncalibrated parameters). An estimate is shown from 3 graded answers on a concept; “Mastered” also needs answers on at least 2 different questions.">
               {!profile.mastery_available ? (
                 <div className="text-sm text-zinc-500">
                   Mastery tracking is not available yet. No estimate is shown rather than a made-up one.
